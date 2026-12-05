@@ -1,5 +1,5 @@
 // Size model. Pure functions, no DOM. Weight = 4 x base bytes + witness bytes; vB = weight / 4.
-const VERSION = '0.2';
+const VERSION = '0.3';
 const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, shrKey: 48, shrCompact: 548, shrFallback: 5777,
   slhSig: 7856, slhKey: 32, mldsaSig: 2420, mldsaKey: 1312 };
 const TX_OVERHEAD = 10, IN_BASE = 41, OUT_BASE = 43, SEGWIT_FLAG = 2;
@@ -22,8 +22,9 @@ function witnessP2wsh(p) {
 
 // One input's witness for a script-tree spend with OP_CHECKSIGADD.
 // signers: n signers, each an array of keys {key, sig}. sigFor overrides the signature size per signing signer.
-function witnessTree(p, signers, controlPrefix, glue, sigFor) {
-  let script = 2, signatures = 0, empties = 0, items = 2, maxElement = 0;
+function witnessTree(p, signers, controlPrefix, glue, sigFor, tail) {
+  if (tail === undefined) tail = 2;
+  let script = tail, signatures = 0, empties = 0, items = 2, maxElement = 0;
   const sigTerms = {};
   signers.forEach((keys, i) => {
     keys.forEach((k, j) => {
@@ -43,16 +44,36 @@ function witnessTree(p, signers, controlPrefix, glue, sigFor) {
   const control = item(ctl);
   const lines = [
     'Signatures: ' + Object.keys(sigTerms).map(Number).sort((a, b) => a - b).map(s => sigTerms[s] + ' x (' + varint(s) + ' + ' + s + ')').join(' + ') + ' = ' + signatures,
-    'Script: ' + varint(script) + ' + (' + p.n + ' x [' + per + '] + 2) = ' + item(script),
+    'Script: ' + varint(script) + ' + (' + p.n + ' x [' + per + ']' + (tail ? ' + ' + tail : '') + ') = ' + item(script),
     'Control block: ' + varint(ctl) + ' + (' + controlPrefix + ' + 32 x ' + p.depth + ') = ' + control,
     'Item count and empty signatures: ' + varint(items) + ' + ' + empties + ' = ' + (varint(items) + empties)
   ];
   return { signatures, script: item(script), control, other: varint(items) + empties, maxElement: Math.max(maxElement, script), lines };
 }
 
-function finish(p, id, label, group, w, note) {
+// One input's witness for single-signature P2WPKH.
+function witnessP2wpkh(p) {
+  const sig = item(p.s.ecdsa);
+  return { signatures: sig, script: item(33), control: 0, other: 1, maxElement: p.s.ecdsa, lines: [
+    'Signature: 1 + ' + p.s.ecdsa + ' = ' + sig,
+    'Public key: 1 + 33 = 34',
+    'Item count: 1'
+  ] };
+}
+
+// One input's witness for a Taproot key-path spend.
+function witnessP2trKey(p) {
+  const sig = item(p.s.schnorr);
+  return { signatures: sig, script: 0, control: 0, other: 1, maxElement: p.s.schnorr, lines: [
+    'Signature: 1 + ' + p.s.schnorr + ' = ' + sig,
+    'Item count: 1'
+  ] };
+}
+
+function finish(p, id, label, group, w, note, outSize) {
+  if (outSize === undefined) outSize = OUT_BASE;
   const witness = w.signatures + w.script + w.control + w.other;
-  const base = TX_OVERHEAD + IN_BASE * p.inputs + OUT_BASE * p.outputs;
+  const base = TX_OVERHEAD + IN_BASE * p.inputs + outSize * p.outputs;
   const weight = 4 * base + SEGWIT_FLAG + p.inputs * witness;
   const vsize = Math.ceil(weight / 4);
   const fee = vsize * p.rate;
@@ -61,7 +82,7 @@ function finish(p, id, label, group, w, note) {
   if (weight > STD_WEIGHT) flags.push('Over the 100,000 vB size that nodes relay today');
   const lines = w.lines.concat([
     'Witness per input: ' + [w.signatures, w.script, w.control, w.other].filter(x => x > 0).join(' + ') + ' = ' + witness,
-    'Non-witness bytes: 10 + 41 x ' + p.inputs + ' + 43 x ' + p.outputs + ' = ' + base,
+    'Non-witness bytes: 10 + 41 x ' + p.inputs + ' + ' + outSize + ' x ' + p.outputs + ' = ' + base,
     'Weight: 4 x ' + base + ' + 2 + ' + p.inputs + ' x ' + witness + ' = ' + weight,
     'Size: ' + weight + ' / 4 = ' + vsize + ' vB, rounded up',
     'Fee: ' + vsize + ' x ' + p.rate + ' sat/vB = ' + Math.round(fee) + ' sats'
@@ -70,7 +91,33 @@ function finish(p, id, label, group, w, note) {
     perBlock: Math.floor(BLOCK_WEIGHT / weight), flags, lines };
 }
 
+function computeSingle(p) {
+  const s = p.s, q = Object.assign({}, p, { m: 1, n: 1 });
+  const one = k => [k];
+  const schnorrMr = [{ key: s.flag + 32, sig: s.schnorr }];
+  const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
+  const shrFb = [{ key: s.flag + s.shrKey, sig: s.shrFallback }];
+  const hybrid = [schnorrMr[0], shr[0]];
+  const tree = keys => witnessTree(q, one(keys), 1, 0, null, 0);
+  const rows = [
+    finish(q, 'p2wpkh', 'P2WPKH (bc1q)', 'today', witnessP2wpkh(q), 'ECDSA, one key. The common single-signature address today.', 31),
+    finish(q, 'p2trkey', 'Taproot key path (bc1p)', 'today', witnessP2trKey(q), 'Schnorr, one key. The address shows the key on-chain.'),
+    finish(q, 'p2mr', 'P2MR, Schnorr key', 'draft', tree(schnorrMr), 'BIP-360 output only. Hides the key at rest, signature unchanged.'),
+    finish(q, 'shr', 'P2MR, SHRINCS compact', 'draft', tree(shr), 'Compact stateful signature.'),
+    finish(q, 'shrfb', 'P2MR, SHRINCS fallback', 'draft', tree(shrFb), 'The signer lost state, for example after a seed restore.'),
+    finish(q, 'hybrid', 'P2MR, hybrid Schnorr + SHRINCS', 'draft', tree(hybrid), 'Both signatures required. Script layout is our estimate.'),
+  ];
+  if (p.others) {
+    rows.push(finish(q, 'slh', 'P2MR, SLH-DSA-128s', 'other', tree([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 'NIST standard hash-based scheme, for comparison.'));
+    rows.push(finish(q, 'mldsa', 'P2MR, ML-DSA-44', 'other', tree([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 'NIST standard lattice scheme, for comparison.'));
+  }
+  const baseVsize = rows[0].vsize;
+  rows.forEach(r => { r.multiple = r.vsize / baseVsize; });
+  return rows;
+}
+
 function computeAll(p) {
+  if (p.mode === 'single') return computeSingle(p);
   const s = p.s, f = Math.min(p.fallback, p.m);
   const rep = k => Array.from({ length: p.n }, () => k);
   const schnorrTr = [{ key: 32, sig: s.schnorr }];

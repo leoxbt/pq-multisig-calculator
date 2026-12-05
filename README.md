@@ -1,8 +1,8 @@
 # PQ Multisig Cost Calculator
 
-How much block space and fee does a Bitcoin multisig spend take today, and
-what would the same spend take with the hash-based signatures now being
-drafted?
+How much block space and fee does a Bitcoin spend take today, single-signature
+or multisig, and what would the same spend take with the hash-based signatures
+now being drafted?
 
 **Live page:** https://leoxbt.github.io/pq-multisig-calculator/
 
@@ -20,6 +20,11 @@ It compares, for any m-of-n policy:
 For a 2-of-3 with one input and two outputs it gives 201 vB for P2WSH, 453 vB
 for compact SHRINCS, and 1,761 vB when one signer has to use the fallback
 signature (for example after restoring from a seed).
+
+The single-signature mode compares P2WPKH and the Taproot key path with the
+same P2MR setups. For one input and two outputs it gives 141 vB for P2WPKH,
+164 vB for P2MR with a Schnorr key, 289 vB for compact SHRINCS and 1,597 vB
+for the fallback signature. Add `#single` to the address to open that view.
 
 ## Status: estimates from drafts
 
@@ -62,7 +67,10 @@ node build.js    # rebuilds index.html from template.html and model.js
 
 - vB = (4 x non-witness bytes + witness bytes) / 4, rounded up.
 - Non-witness bytes: 10 overhead, 41 per input, 43 per output.
+- P2WPKH: 72-byte ECDSA signature, 33-byte key, 31-byte outputs.
+- Taproot key path: one 64-byte Schnorr signature.
 - P2WSH: 72-byte ECDSA signatures, 33-byte keys.
+- Single-signature P2MR: one script, a key followed by OP_CHECKSIG.
 - Script-tree multisig: one key per signer with OP_CHECKSIGADD, as in BIP-342.
   A signer who does not sign adds one empty byte.
 - Leaf version 0xC2 draft: each public key carries a 1-byte algorithm flag.

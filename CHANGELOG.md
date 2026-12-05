@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3 — 2026-12-05
+
+- Single-signature mode: P2WPKH and Taproot key path today, against P2MR with
+  a Schnorr key, SHRINCS compact, SHRINCS fallback and a hybrid.
+- Open the single-signature view directly with `#single` at the end of the
+  address.
+- Multisig results are unchanged.
+
 ## 0.2 — 2026-12-05
 
 First public release.
