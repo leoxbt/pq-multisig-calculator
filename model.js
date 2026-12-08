@@ -1,6 +1,6 @@
 // Size model. Pure functions, no DOM. Weight = 4 x base bytes + witness bytes; vB = weight / 4.
-const VERSION = '0.3';
-const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, shrKey: 48, shrCompact: 548, shrFallback: 5777,
+const VERSION = '0.4';
+const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, p521Sig: 132, p521Key: 67, shrKey: 48, shrCompact: 548, shrFallback: 5777,
   slhSig: 7856, slhKey: 32, mldsaSig: 2420, mldsaKey: 1312 };
 const TX_OVERHEAD = 10, IN_BASE = 41, OUT_BASE = 43, SEGWIT_FLAG = 2;
 const ELEMENT_LIMIT = 6000, STD_WEIGHT = 400000, BLOCK_WEIGHT = 4000000;
@@ -97,19 +97,23 @@ function computeSingle(p) {
   const schnorrMr = [{ key: s.flag + 32, sig: s.schnorr }];
   const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
   const shrFb = [{ key: s.flag + s.shrKey, sig: s.shrFallback }];
-  const hybrid = [schnorrMr[0], shr[0]];
+  const p521 = [{ key: s.flag + s.p521Key, sig: s.p521Sig }];
+  const hybrid = [p521[0], shr[0]];
   const tree = keys => witnessTree(q, one(keys), 1, 0, null, 0);
+  // A P-521 script always sits beside a SHRINCS backup script, so its tree is at least one level deep.
+  const q1 = Object.assign({}, q, { depth: Math.max(q.depth, 1) });
   const rows = [
     finish(q, 'p2wpkh', 'P2WPKH (bc1q)', 'today', witnessP2wpkh(q), 'ECDSA, one key. The common single-signature address today.', 31),
     finish(q, 'p2trkey', 'Taproot key path (bc1p)', 'today', witnessP2trKey(q), 'Schnorr, one key. The address shows the key on-chain.'),
-    finish(q, 'p2mr', 'P2MR, Schnorr key', 'draft', tree(schnorrMr), 'BIP-360 output only. Hides the key at rest, signature unchanged.'),
-    finish(q, 'shr', 'P2MR, SHRINCS compact', 'draft', tree(shr), 'Compact stateful signature.'),
-    finish(q, 'shrfb', 'P2MR, SHRINCS fallback', 'draft', tree(shrFb), 'The signer lost state, for example after a seed restore.'),
-    finish(q, 'hybrid', 'P2MR, hybrid Schnorr + SHRINCS', 'draft', tree(hybrid), 'Both signatures required. Script layout is our estimate.'),
+    finish(q, 'p2mr', 'P2MR, Schnorr key', 'earlier', tree(schnorrMr), 'BIP-360 as drafted. The 7 December design has no path for today\'s curve.'),
+    finish(q, 'p521', 'New output, P-521 key', 'design', witnessTree(q1, one(p521), 1, 0, null, 0), 'Day-to-day path. The address must also hold a SHRINCS backup script.'),
+    finish(q, 'shr', 'New output, SHRINCS compact', 'design', tree(shr), 'Compact stateful signature.'),
+    finish(q, 'shrfb', 'New output, SHRINCS fallback', 'design', tree(shrFb), 'The signer lost state, for example after a seed restore.'),
+    finish(q, 'hybrid', 'New output, hybrid SHRINCS + P-521', 'design', tree(hybrid), 'Both signatures must verify. Script layout is our estimate.'),
   ];
   if (p.others) {
-    rows.push(finish(q, 'slh', 'P2MR, SLH-DSA-128s', 'other', tree([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 'NIST standard hash-based scheme, for comparison.'));
-    rows.push(finish(q, 'mldsa', 'P2MR, ML-DSA-44', 'other', tree([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 'NIST standard lattice scheme, for comparison.'));
+    rows.push(finish(q, 'slh', 'New output, SLH-DSA-128s', 'other', tree([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 'NIST standard hash-based scheme, for comparison.'));
+    rows.push(finish(q, 'mldsa', 'New output, ML-DSA-44', 'other', tree([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 'NIST standard lattice scheme, for comparison.'));
   }
   const baseVsize = rows[0].vsize;
   rows.forEach(r => { r.multiple = r.vsize / baseVsize; });
@@ -123,19 +127,23 @@ function computeAll(p) {
   const schnorrTr = [{ key: 32, sig: s.schnorr }];
   const schnorrMr = [{ key: s.flag + 32, sig: s.schnorr }];
   const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
-  const hybrid = [schnorrMr[0], shr[0]];
+  const p521 = [{ key: s.flag + s.p521Key, sig: s.p521Sig }];
+  const hybrid = [p521[0], shr[0]];
   const fb = (i, j, k) => (k.key === s.flag + s.shrKey && i < f) ? s.shrFallback : k.sig;
+  // A P-521 script always sits beside a SHRINCS backup script, so its tree is at least one level deep.
+  const p1 = Object.assign({}, p, { depth: Math.max(p.depth, 1) });
   const rows = [
     finish(p, 'p2wsh', 'P2WSH multisig', 'today', witnessP2wsh(p), 'ECDSA with OP_CHECKMULTISIG. The common multisig today.'),
     finish(p, 'p2tr', 'Taproot script path', 'today', witnessTree(p, rep(schnorrTr), 33, 0), 'Schnorr with OP_CHECKSIGADD. The address shows a key on-chain.'),
-    finish(p, 'p2mr', 'P2MR, Schnorr keys', 'draft', witnessTree(p, rep(schnorrMr), 1, 0), 'BIP-360 output only. Hides keys at rest, signatures unchanged.'),
-    finish(p, 'shr', 'P2MR, SHRINCS compact', 'draft', witnessTree(p, rep(shr), 1, 0), 'Every signer uses the compact stateful path.'),
-    finish(p, 'shrfb', 'P2MR, SHRINCS with ' + f + ' on fallback', 'draft', witnessTree(p, rep(shr), 1, 0, fb), f + ' of the ' + p.m + ' signers lost state, for example after a seed restore.'),
-    finish(p, 'hybrid', 'P2MR, hybrid Schnorr + SHRINCS', 'draft', witnessTree(p, rep(hybrid), 1, 2), 'Each signer gives both signatures. Script layout is our estimate.'),
+    finish(p, 'p2mr', 'P2MR, Schnorr keys', 'earlier', witnessTree(p, rep(schnorrMr), 1, 0), 'BIP-360 as drafted. The 7 December design has no path for today\'s curve.'),
+    finish(p, 'p521', 'New output, P-521 keys', 'design', witnessTree(p1, rep(p521), 1, 0), 'Day-to-day path. The address must also hold a SHRINCS backup script.'),
+    finish(p, 'shr', 'New output, SHRINCS compact', 'design', witnessTree(p, rep(shr), 1, 0), 'Every signer uses the compact stateful path.'),
+    finish(p, 'shrfb', 'New output, SHRINCS with ' + f + ' on fallback', 'design', witnessTree(p, rep(shr), 1, 0, fb), f + ' of the ' + p.m + ' signers lost state, for example after a seed restore.'),
+    finish(p, 'hybrid', 'New output, hybrid SHRINCS + P-521', 'design', witnessTree(p, rep(hybrid), 1, 2), 'Each signer gives both signatures. Script layout is our estimate.'),
   ];
   if (p.others) {
-    rows.push(finish(p, 'slh', 'P2MR, SLH-DSA-128s', 'other', witnessTree(p, rep([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 1, 0), 'NIST standard hash-based scheme, for comparison.'));
-    rows.push(finish(p, 'mldsa', 'P2MR, ML-DSA-44', 'other', witnessTree(p, rep([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 1, 0), 'NIST standard lattice scheme, for comparison.'));
+    rows.push(finish(p, 'slh', 'New output, SLH-DSA-128s', 'other', witnessTree(p, rep([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 1, 0), 'NIST standard hash-based scheme, for comparison.'));
+    rows.push(finish(p, 'mldsa', 'New output, ML-DSA-44', 'other', witnessTree(p, rep([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 1, 0), 'NIST standard lattice scheme, for comparison.'));
   }
   const baseVsize = rows[0].vsize;
   rows.forEach(r => { r.multiple = r.vsize / baseVsize; });

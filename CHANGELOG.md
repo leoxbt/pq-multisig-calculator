@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4 — 2026-12-08
+
+- Rebuilt the draft rows around the developers' design sketch of 7 December
+  2026 ("Design for a Bitcoin cryptography upgrade", Delving Bitcoin): P-521
+  keys for daily use, SHRINCS as the backup, and a hybrid of both.
+- The hybrid row is now SHRINCS + P-521. The earlier Schnorr + SHRINCS hybrid
+  is removed, because the design has no path for today's curve.
+- P2MR with Schnorr keys stays as an "earlier draft" row for comparison.
+- P-521 sizes are assumptions (67-byte key, 132-byte signature) and are
+  editable; the sketch does not give an encoding.
+- SHRINCS results are unchanged.
+
 ## 0.3 — 2026-12-05
 
 - Single-signature mode: P2WPKH and Taproot key path today, against P2MR with

@@ -32,8 +32,8 @@ header p{margin:6px 0 0;max-width:68ch;color:var(--muted)}
 </style>
 <header>
   <h1>Post-quantum transaction cost calculator</h1>
-  <p>How much block space and fee a Bitcoin spend takes today, single-signature or multisig, and what the same spend would take with the hash-based signatures now being drafted.</p>
-  <p class="notice"><strong>Estimates from drafts.</strong> P2MR and SHRINCS sizes come from BIP-360 v0.12.1, the SHRINCS draft and the tapscript leaf version 0xC2 draft, as read on 4 December 2026. None of this is active on Bitcoin, and the numbers will change.</p>
+  <p>How much block space and fee a Bitcoin spend takes today, single-signature or multisig, and what the same spend would take under the signature upgrade now being designed.</p>
+  <p class="notice"><strong>Estimates from drafts.</strong> The "new output" rows follow the Bitcoin developers' design sketch of 7 December 2026: SHRINCS, P-521, or both. That sketch gives no P-521 encoding, so the 67-byte key and 132-byte signature are our assumptions, and you can change them. SHRINCS sizes come from the SHRINCS draft. None of this is active on Bitcoin, and the numbers will change.</p>
 </header>
 
 <style>
@@ -94,7 +94,7 @@ button:hover{background:var(--accent-soft)}
   <div class="field">
     <label for="depth">Script tree depth</label>
     <input type="number" id="depth" min="0" max="128" value="0">
-    <p class="hint">0 means the address holds one script. Each extra level adds 32 bytes.</p>
+    <p class="hint">0 means the address holds one script. Each extra level adds 32 bytes. P-521 rows always use at least 1.</p>
   </div>
   <label class="check" for="others"><input type="checkbox" id="others"> <span>Also show the NIST schemes SLH-DSA and ML-DSA</span></label>
   <details>
@@ -102,6 +102,8 @@ button:hover{background:var(--accent-soft)}
     <div class="fields">
       <div class="field"><label for="s_ecdsa">ECDSA signature</label><input type="number" id="s_ecdsa" min="1"></div>
       <div class="field"><label for="s_schnorr">Schnorr signature</label><input type="number" id="s_schnorr" min="1"></div>
+      <div class="field"><label for="s_p521Sig">P-521 signature</label><input type="number" id="s_p521Sig" min="1"></div>
+      <div class="field"><label for="s_p521Key">P-521 public key</label><input type="number" id="s_p521Key" min="1"></div>
       <div class="field"><label for="s_shrKey">SHRINCS public key</label><input type="number" id="s_shrKey" min="1"></div>
       <div class="field"><label for="s_flag">Algorithm flag</label><input type="number" id="s_flag" min="0"></div>
       <div class="field"><label for="s_shrCompact">SHRINCS compact</label><input type="number" id="s_shrCompact" min="1"></div>
@@ -111,7 +113,7 @@ button:hover{background:var(--accent-soft)}
       <div class="field"><label for="s_mldsaSig">ML-DSA signature</label><input type="number" id="s_mldsaSig" min="1"></div>
       <div class="field"><label for="s_mldsaKey">ML-DSA key</label><input type="number" id="s_mldsaKey" min="1"></div>
     </div>
-    <p class="hint" style="margin-top:10px">The compact SHRINCS signature is 548 bytes at its smallest and grows to 4,619 bytes as one key signs more often.</p>
+    <p class="hint" style="margin-top:10px">The compact SHRINCS signature is 548 bytes at its smallest and grows to 4,619 bytes as one key signs more often. P-521 sizes assume a compressed key and a fixed-length signature of two 66-byte values.</p>
     <button type="button" id="reset" style="margin-top:10px">Reset to draft values</button>
   </details>
 </form>
@@ -135,10 +137,11 @@ tr.sel td{background:var(--accent-soft)}
 .setup .name{font-weight:500}
 .setup .note{font-size:12.5px;color:var(--muted);max-width:34ch}
 .tag{display:inline-block;font-size:11px;font-weight:500;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-left:6px;white-space:nowrap}
-.tag.draft{border-color:var(--accent);color:var(--accent)}
+.tag.design{border-color:var(--accent);color:var(--accent)}
 td.size{min-width:190px}
 .bar{height:8px;border-radius:2px;background:var(--today);margin:6px 0 0 auto;min-width:2px}
-.bar.draft{background:var(--accent)}
+.bar.design{background:var(--accent)}
+.bar.earlier{background:var(--line)}
 .bar.other{background:var(--other)}
 .flag{font-size:12.5px;color:var(--warn);margin-top:4px;text-align:left}
 </style>
@@ -193,11 +196,12 @@ td.size{min-width:190px}
     <li>Every output is counted as 43 bytes, the size of a P2WSH, Taproot or P2MR output. The P2WPKH row uses 31-byte P2WPKH outputs.</li>
     <li>Single-signature P2MR rows reveal one script, a key followed by OP_CHECKSIG. The hybrid row uses two keys with OP_CHECKSIGVERIFY and OP_CHECKSIG.</li>
     <li>Script-tree multisig uses one key per signer with OP_CHECKSIGADD, as in BIP-342. Signers who do not sign add one empty byte each.</li>
-    <li>In the 0xC2 draft each public key carries a 1-byte algorithm flag, and a P2MR control block is 1 byte plus 32 per tree level.</li>
-    <li>The hybrid row needs both signatures from each signer. No draft defines that script, so its layout is an estimate.</li>
+    <li>The 7 December design is an output like P2MR that commits to a tree of scripts: P-521 scripts for daily use and at least one SHRINCS script as backup. It has no path for today's curve. A P-521 spend therefore always reveals one tree level.</li>
+    <li>Each public key is counted with a 1-byte algorithm flag, as in the 0xC2 draft, and a control block is 1 byte plus 32 per tree level.</li>
+    <li>The hybrid row needs a SHRINCS and a P-521 signature from each signer. The design says both must verify but gives no script, so the layout is an estimate.</li>
     <li>The draft raises the largest allowed witness element to 6,000 bytes. Schemes with larger signatures are flagged.</li>
   </ul>
-  <p>Sources: <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP-360</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md">SHRINCS draft</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki">leaf version 0xC2 draft</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki">BIP-342</a>. This is a planning aid, not financial advice.</p>
+  <p>Sources: <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">Design for a Bitcoin cryptography upgrade</a> (7 December 2026), <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP-360</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md">SHRINCS draft</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki">leaf version 0xC2 draft</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki">BIP-342</a>. This is a planning aid, not financial advice.</p>
   <p>Open source under the MIT licence: <a href="https://github.com/leoxbt/pq-multisig-calculator">github.com/leoxbt/pq-multisig-calculator</a>. Found a wrong number? <a href="https://github.com/leoxbt/pq-multisig-calculator/issues/new">Report it</a>.</p>
   <p id="stamp"></p>
 </section>
@@ -252,13 +256,14 @@ td.size{min-width:190px}
       radio.addEventListener('change', function () { selected = r.id; render(); });
       var txt = el('span');
       var name = el('span', 'name', r.label);
-      var tag = el('span', 'tag' + (r.group === 'draft' ? ' draft' : ''), r.group === 'today' ? 'Works today' : r.group === 'draft' ? 'Draft' : 'Comparison');
+      var tagText = { today: 'Works today', design: '7 Dec design', earlier: 'Earlier draft', other: 'Comparison' }[r.group];
+      var tag = el('span', 'tag' + (r.group === 'design' ? ' design' : ''), tagText);
       name.appendChild(tag);
       txt.appendChild(name); txt.appendChild(el('div', 'note', r.note));
       r.flags.forEach(function (f) { txt.appendChild(el('div', 'flag', f)); });
       setup.appendChild(radio); setup.appendChild(txt); td.appendChild(setup); tr.appendChild(td);
       var size = el('td', 'num size', fmt(r.vsize));
-      var bar = el('div', 'bar' + (r.group === 'draft' ? ' draft' : r.group === 'other' ? ' other' : ''));
+      var bar = el('div', 'bar' + (r.group === 'today' ? '' : ' ' + r.group));
       bar.style.width = (100 * r.vsize / max).toFixed(1) + '%';
       size.appendChild(bar); tr.appendChild(size);
       tr.appendChild(el('td', 'num', fmt(r.fee)));
@@ -278,6 +283,9 @@ td.size{min-width:190px}
         ' vB for P2WPKH today. With the fallback signature it takes ' + fmt(fb.vsize) + ' vB, ' + fb.multiple.toFixed(1) + '× today.'
       : 'A ' + p.m + '-of-' + p.n + ' spend with compact SHRINCS signatures takes ' + fmt(shr.vsize) + ' vB against ' + fmt(rows[0].vsize) +
         ' vB for P2WSH today. With ' + p.fallback + ' signer' + (p.fallback === 1 ? '' : 's') + ' on the fallback path it takes ' + fmt(fb.vsize) + ' vB, ' + fb.multiple.toFixed(1) + '× today.';
+
+    var ec = rows.filter(function (x) { return x.id === 'p521'; })[0];
+    $('headline-text').textContent += ' Day-to-day spending with P-521 keys takes ' + fmt(ec.vsize) + ' vB, ' + ec.multiple.toFixed(2) + '× today.';
 
     var r = rows.filter(function (x) { return x.id === selected; })[0];
     $('bd-title').textContent = 'Where the bytes go: ' + r.label;
@@ -306,7 +314,7 @@ td.size{min-width:190px}
   $('controls').addEventListener('input', render);
   $('controls').addEventListener('submit', function (e) { e.preventDefault(); });
   $('reset').addEventListener('click', function () { setSizes(DRAFT); render(); });
-  $('stamp').textContent = 'Version ' + VERSION + ', 5 December 2026. This page runs entirely in your browser. It makes no network requests, asks for no addresses or keys, and stores nothing.';
+  $('stamp').textContent = 'Version ' + VERSION + ', 8 December 2026. This page runs entirely in your browser. It makes no network requests, asks for no addresses or keys, and stores nothing.';
   applyHash();
 })();
 </script>

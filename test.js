@@ -30,3 +30,22 @@ expect('SHRINCS compact single vB', gs('shr').vsize, 289);
 expect('SHRINCS fallback single vB', gs('shrfb').vsize, 1597);   // (548 + 2 + 5835) / 4
 // Multisig results must be unchanged by the single-signature work
 expect('Multisig unchanged: SHRINCS compact', computeAll(p).find(r => r.id === 'shr').vsize, 453);
+
+// 7 December design: P-521 rows and SHRINCS + P-521 hybrid
+const multi = computeAll(p);
+const gm = id => multi.find(r => r.id === id);
+// 2-of-3 P-521, depth forced to 1: 1 + 2*(1+132) + 1 + (1 + (3*(1+68+1) + 2)) + (1 + 1 + 32) = 515
+expect('P-521 2-of-3 witness', gm('p521').witness, 515);
+expect('P-521 2-of-3 vB', gm('p521').vsize, 267);                 // (548 + 2 + 515) / 4 = 266.25
+// hybrid 2-of-3: 1 + 2*(133 + 551) + 2 + (3 + (3*((1+68+1) + (1+49+1) + 2) + 2)) + 2 = 1747
+expect('Hybrid SHRINCS + P-521 2-of-3 witness', gm('hybrid').witness, 1747);
+expect('Hybrid SHRINCS + P-521 2-of-3 vB', gm('hybrid').vsize, 575);
+// single P-521: 1 + 133 + (1 + 70) + 34 = 239
+expect('P-521 single witness', gs('p521').witness, 239);
+expect('P-521 single vB', gs('p521').vsize, 198);                  // (548 + 2 + 239) / 4 = 197.25
+// single hybrid: 1 + 133 + 551 + (1 + 70 + 51) + 2 = 809
+expect('Hybrid single witness', gs('hybrid').witness, 809);
+expect('Hybrid single vB', gs('hybrid').vsize, 340);               // (548 + 2 + 809) / 4 = 339.75
+// SHRINCS rows unchanged by the redesign
+expect('SHRINCS compact 2-of-3 still 453', gm('shr').vsize, 453);
+expect('SHRINCS 1 fallback still 1761', gm('shrfb').vsize, 1761);
