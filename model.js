@@ -1,5 +1,5 @@
 // Size model. Pure functions, no DOM. Weight = 4 x base bytes + witness bytes; vB = weight / 4.
-const VERSION = '0.4';
+const VERSION = '0.5';
 const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, p521Sig: 132, p521Key: 67, shrKey: 48, shrCompact: 548, shrFallback: 5777,
   slhSig: 7856, slhKey: 32, mldsaSig: 2420, mldsaKey: 1312 };
 const TX_OVERHEAD = 10, IN_BASE = 41, OUT_BASE = 43, SEGWIT_FLAG = 2;
@@ -98,18 +98,23 @@ function computeSingle(p) {
   const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
   const shrFb = [{ key: s.flag + s.shrKey, sig: s.shrFallback }];
   const p521 = [{ key: s.flag + s.p521Key, sig: s.p521Sig }];
+  const k1 = { key: s.flag + 32, sig: s.schnorr };
   const hybrid = [p521[0], shr[0]];
+  const p521k1 = [p521[0], k1];
+  const triple = [p521[0], k1, shr[0]];
   const tree = keys => witnessTree(q, one(keys), 1, 0, null, 0);
   // A P-521 script always sits beside a SHRINCS backup script, so its tree is at least one level deep.
   const q1 = Object.assign({}, q, { depth: Math.max(q.depth, 1) });
   const rows = [
     finish(q, 'p2wpkh', 'P2WPKH (bc1q)', 'today', witnessP2wpkh(q), 'ECDSA, one key. The common single-signature address today.', 31),
     finish(q, 'p2trkey', 'Taproot key path (bc1p)', 'today', witnessP2trKey(q), 'Schnorr, one key. The address shows the key on-chain.'),
-    finish(q, 'p2mr', 'P2MR, Schnorr key', 'earlier', tree(schnorrMr), 'BIP-360 as drafted. The 7 December design has no path for today\'s curve.'),
+    finish(q, 'p2mr', 'P2MR, Schnorr key', 'earlier', tree(schnorrMr), 'BIP-360 as drafted. The current design allows today\'s curve only together with P-521.'),
     finish(q, 'p521', 'New output, P-521 key', 'design', witnessTree(q1, one(p521), 1, 0, null, 0), 'Day-to-day path. The address must also hold a SHRINCS backup script.'),
+    finish(q, 'p521k1', 'New output, P-521 + secp256k1', 'design', witnessTree(q1, one(p521k1), 1, 0, null, 0), 'Both elliptic-curve signatures must verify. Added to the design on 8 December. Script layout is our estimate.'),
     finish(q, 'shr', 'New output, SHRINCS compact', 'design', tree(shr), 'Compact stateful signature.'),
     finish(q, 'shrfb', 'New output, SHRINCS fallback', 'design', tree(shrFb), 'The signer lost state, for example after a seed restore.'),
     finish(q, 'hybrid', 'New output, hybrid SHRINCS + P-521', 'design', tree(hybrid), 'Both signatures must verify. Script layout is our estimate.'),
+    finish(q, 'triple', 'New output, SHRINCS + P-521 + secp256k1', 'design', tree(triple), 'All three signatures must verify. Added to the design on 8 December. Script layout is our estimate.'),
   ];
   if (p.others) {
     rows.push(finish(q, 'slh', 'New output, SLH-DSA-128s', 'other', tree([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 'NIST standard hash-based scheme, for comparison.'));
@@ -128,18 +133,23 @@ function computeAll(p) {
   const schnorrMr = [{ key: s.flag + 32, sig: s.schnorr }];
   const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
   const p521 = [{ key: s.flag + s.p521Key, sig: s.p521Sig }];
+  const k1 = { key: s.flag + 32, sig: s.schnorr };
   const hybrid = [p521[0], shr[0]];
+  const p521k1 = [p521[0], k1];
+  const triple = [p521[0], k1, shr[0]];
   const fb = (i, j, k) => (k.key === s.flag + s.shrKey && i < f) ? s.shrFallback : k.sig;
   // A P-521 script always sits beside a SHRINCS backup script, so its tree is at least one level deep.
   const p1 = Object.assign({}, p, { depth: Math.max(p.depth, 1) });
   const rows = [
     finish(p, 'p2wsh', 'P2WSH multisig', 'today', witnessP2wsh(p), 'ECDSA with OP_CHECKMULTISIG. The common multisig today.'),
     finish(p, 'p2tr', 'Taproot script path', 'today', witnessTree(p, rep(schnorrTr), 33, 0), 'Schnorr with OP_CHECKSIGADD. The address shows a key on-chain.'),
-    finish(p, 'p2mr', 'P2MR, Schnorr keys', 'earlier', witnessTree(p, rep(schnorrMr), 1, 0), 'BIP-360 as drafted. The 7 December design has no path for today\'s curve.'),
+    finish(p, 'p2mr', 'P2MR, Schnorr keys', 'earlier', witnessTree(p, rep(schnorrMr), 1, 0), 'BIP-360 as drafted. The current design allows today\'s curve only together with P-521.'),
     finish(p, 'p521', 'New output, P-521 keys', 'design', witnessTree(p1, rep(p521), 1, 0), 'Day-to-day path. The address must also hold a SHRINCS backup script.'),
+    finish(p, 'p521k1', 'New output, P-521 + secp256k1', 'design', witnessTree(p1, rep(p521k1), 1, 2), 'Each signer gives both elliptic-curve signatures. Added to the design on 8 December. Script layout is our estimate.'),
     finish(p, 'shr', 'New output, SHRINCS compact', 'design', witnessTree(p, rep(shr), 1, 0), 'Every signer uses the compact stateful path.'),
     finish(p, 'shrfb', 'New output, SHRINCS with ' + f + ' on fallback', 'design', witnessTree(p, rep(shr), 1, 0, fb), f + ' of the ' + p.m + ' signers lost state, for example after a seed restore.'),
     finish(p, 'hybrid', 'New output, hybrid SHRINCS + P-521', 'design', witnessTree(p, rep(hybrid), 1, 2), 'Each signer gives both signatures. Script layout is our estimate.'),
+    finish(p, 'triple', 'New output, SHRINCS + P-521 + secp256k1', 'design', witnessTree(p, rep(triple), 1, 3), 'Each signer gives all three signatures. Added to the design on 8 December. Script layout is our estimate.'),
   ];
   if (p.others) {
     rows.push(finish(p, 'slh', 'New output, SLH-DSA-128s', 'other', witnessTree(p, rep([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 1, 0), 'NIST standard hash-based scheme, for comparison.'));

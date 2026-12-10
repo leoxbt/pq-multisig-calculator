@@ -49,3 +49,25 @@ expect('Hybrid single vB', gs('hybrid').vsize, 340);               // (548 + 2 +
 // SHRINCS rows unchanged by the redesign
 expect('SHRINCS compact 2-of-3 still 453', gm('shr').vsize, 453);
 expect('SHRINCS 1 fallback still 1761', gm('shrfb').vsize, 1761);
+
+// 8 December revision: secp256k1 allowed inside hybrids only
+// single P-521 + secp256k1, depth forced to 1: 1 + (133 + 65) + (1 + 70 + 35) + (1 + 1 + 32) = 339
+expect('P-521 + secp256k1 single witness', gs('p521k1').witness, 339);
+expect('P-521 + secp256k1 single vB', gs('p521k1').vsize, 223);             // (548 + 2 + 339) / 4 = 222.25
+// single triple: 1 + (133 + 65 + 551) + (1 + 70 + 35 + 51) + 2 = 909
+expect('Triple hybrid single witness', gs('triple').witness, 909);
+expect('Triple hybrid single vB', gs('triple').vsize, 365);                 // (548 + 2 + 909) / 4 = 364.75
+// 2-of-3 P-521 + secp256k1, depth 1: 1 + 2 + 2*(133 + 65) + (3 + (3*(70 + 35 + 2) + 2)) + 34 = 759
+expect('P-521 + secp256k1 2-of-3 witness', gm('p521k1').witness, 759);
+expect('P-521 + secp256k1 2-of-3 vB', gm('p521k1').vsize, 328);             // (548 + 2 + 759) / 4 = 327.25
+// 2-of-3 triple: 1 + 3 + 2*(133 + 65 + 551) + (3 + (3*(70 + 35 + 51 + 3) + 2)) + 2 = 1986
+expect('Triple hybrid 2-of-3 witness', gm('triple').witness, 1986);
+expect('Triple hybrid 2-of-3 vB', gm('triple').vsize, 634);                 // (548 + 2 + 1986) / 4 = 634
+// The secp256k1 part costs the same whether it joins P-521 alone or the SHRINCS + P-521 hybrid
+expect('secp256k1 adds 100 witness bytes, single', gs('triple').witness - gs('hybrid').witness, 100);
+expect('secp256k1 adds 100 witness bytes, single ECC leaf', gs('p521k1').witness - gs('p521').witness, 100);
+// Earlier rows unchanged by this release
+expect('P-521 2-of-3 still 267', gm('p521').vsize, 267);
+expect('Hybrid 2-of-3 still 575', gm('hybrid').vsize, 575);
+expect('Row order, multisig', multi.map(r => r.id).join(','), 'p2wsh,p2tr,p2mr,p521,p521k1,shr,shrfb,hybrid,triple,slh,mldsa');
+expect('Row order, single', single.map(r => r.id).join(','), 'p2wpkh,p2trkey,p2mr,p521,p521k1,shr,shrfb,hybrid,triple,slh,mldsa');

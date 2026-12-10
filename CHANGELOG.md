@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5 — 2026-12-11
+
+- Two new rows, following the 8 December revision of the developers' design
+  sketch, which allows today's curve (secp256k1) inside hybrids:
+  P-521 + secp256k1, and SHRINCS + P-521 + secp256k1.
+- For a 2-of-3 with one input and two outputs these come to 328 vB and
+  634 vB; for a single signature, 223 vB and 365 vB.
+- Adding secp256k1 to a spend costs 100 witness bytes (25 vB) per
+  single-signature input.
+- The design still has no secp256k1-only path, so none is modelled.
+- All earlier rows are unchanged.
+
 ## 0.4 — 2026-12-08
 
 - Rebuilt the draft rows around the developers' design sketch of 7 December

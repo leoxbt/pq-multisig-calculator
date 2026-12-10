@@ -14,9 +14,11 @@ It compares, for any m-of-n policy and for single-signature spends:
 | Taproot script path, Taproot key path | Works today |
 | P2MR with Schnorr keys | Earlier draft (BIP-360) |
 | New output with P-521 keys | 7 December 2026 design sketch |
+| New output, P-521 + secp256k1 | Added to the sketch on 8 December, script layout estimated |
 | New output with compact SHRINCS signatures | 7 December 2026 design sketch |
 | New output with signers on the SHRINCS fallback path | 7 December 2026 design sketch |
 | New output, hybrid SHRINCS + P-521 | 7 December 2026 design sketch, script layout estimated |
+| New output, SHRINCS + P-521 + secp256k1 | Added to the sketch on 8 December, script layout estimated |
 
 For a 2-of-3 with one input and two outputs:
 
@@ -24,22 +26,26 @@ For a 2-of-3 with one input and two outputs:
 |---|---|
 | P2WSH today | 201 vB |
 | P-521 keys | 267 vB |
+| P-521 + secp256k1 | 328 vB |
 | Compact SHRINCS | 453 vB |
 | Hybrid SHRINCS + P-521 | 575 vB |
+| SHRINCS + P-521 + secp256k1 | 634 vB |
 | One signer on the SHRINCS fallback | 1,761 vB |
 
 For a single-signature spend the same rows give 141 vB (P2WPKH), 198 vB,
-289 vB, 340 vB and 1,597 vB. Add `#single` to the address to open that view.
+223 vB, 289 vB, 340 vB, 365 vB and 1,597 vB. Add `#single` to the address to
+open that view.
 
 ## Status: estimates from drafts
 
 The "new output" rows follow the Bitcoin developers' design sketch of
-7 December 2026. SHRINCS sizes come from the SHRINCS draft. The sketch does
+7 December 2026, as revised on 8 December to allow today's curve, secp256k1,
+inside hybrids. SHRINCS sizes come from the SHRINCS draft. The sketch does
 not say how P-521 keys and signatures are encoded, so this tool assumes a
 67-byte compressed key and a 132-byte signature; both are editable.
 
-- [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), Delving Bitcoin, 7 December 2026
-- [SHRINCS draft](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md)
+- [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), Delving Bitcoin, 7 December 2026, revised 8 December
+- [SHRINCS draft](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md), submitted as [bitcoin/bips #2407](https://github.com/bitcoin/bips/pull/2407) on 10 December 2026
 - [Tapscript leaf version 0xC2 draft](https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki)
 - [BIP-360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki), version 0.12.1
 
@@ -86,6 +92,12 @@ node build.js    # rebuilds index.html from template.html and model.js
 - P-521 (assumed): 67-byte public key, 132-byte signature. A P-521 script
   always sits beside a SHRINCS backup script, so its spend reveals at least
   one tree level.
+- secp256k1 inside a hybrid: 32-byte key, 64-byte Schnorr signature. The
+  design allows it only together with P-521. It adds 100 witness bytes
+  (25 vB) to a single-signature input.
+- Rows that combine schemes: one key and one signature per scheme for each
+  signer, and all must verify. In multisig a signer with two or three keys
+  needs two or three extra opcodes to combine the results.
 - SHRINCS: 48-byte public key, 548-byte compact signature (growing to 4,619
   as a key signs more), 5,777-byte fallback signature.
 - Flags: a witness element over 6,000 bytes (the draft limit) and a
@@ -93,8 +105,10 @@ node build.js    # rebuilds index.html from template.html and model.js
 
 ## Known limits
 
-- The hybrid script layout is an estimate. The design says both signatures
-  must verify but defines no script.
+- The script layout of every row that combines schemes is an estimate. The
+  design says all signatures must verify but defines no script.
+- Combined rows use compact SHRINCS signatures. A signer on the fallback
+  path is modelled only in the SHRINCS-only row.
 - P-521 key and signature sizes are assumptions until the BIP drafts appear.
 - The signature encoding in the 0xC2 draft may add bytes; that draft still
   has open TODOs.
