@@ -5,20 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PQ Transaction Cost Calculator</title>
 <style>
-/* Layout: header, then controls column beside results column; stacks to one column on phones. */
-:root{--bg:#f3f6f8;--surface:#fff;--ink:#15202a;--muted:#5a6a78;--line:#d3dbe2;--accent:#0b6e6e;--accent-soft:#d8eded;--today:#7a8894;--other:#9a7b3f;--warn:#b45309;
-  --display:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f161c;--surface:#172029;--ink:#e6edf2;--muted:#94a4b2;--line:#2b3843;--accent:#4fc3c3;--accent-soft:#133537;--today:#8493a0;--other:#c9a561;--warn:#f0a35e}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#0f161c;--surface:#172029;--ink:#e6edf2;--muted:#94a4b2;--line:#2b3843;--accent:#4fc3c3;--accent-soft:#133537;--today:#8493a0;--other:#c9a561;--warn:#f0a35e}
+/* Layout: settings bar, four headline tiles, then one chart measured in multiples of today's size.
+   Colour names the kind of signature: grey = today, amber = today's curve in a script tree, violet = P-521,
+   teal = SHRINCS, blue = SHRINCS fallback. System fonts only: the page makes no network requests. */
+:root{--bg:#f2f4f1;--card:#fff;--ink:#141d1b;--muted:#56635f;--line:#d3dad6;--soft:#e9eeea;--base:#8a9591;--hash:#0b766b;--hash-soft:#d5efe9;--fb:#2c6a99;--fb-soft:#dbe9f4;--k1:#a9560a;--p:#4b45c6;--other:#7b6a45;--warn:#b3261e;
+  --display:"Avenir Next","Segoe UI Variable Display","Segoe UI","Helvetica Neue",system-ui,sans-serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1514;--card:#171f1e;--ink:#e6edea;--muted:#9eaaa6;--line:#2c3735;--soft:#1f2928;--base:#77837f;--hash:#52d3c1;--hash-soft:#123934;--fb:#8cc6ee;--fb-soft:#16303f;--k1:#f0a64b;--p:#aaa6ff;--other:#c9b27c;--warn:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1514;--card:#171f1e;--ink:#e6edea;--muted:#9eaaa6;--line:#2c3735;--soft:#1f2928;--base:#77837f;--hash:#52d3c1;--hash-soft:#123934;--fb:#8cc6ee;--fb-soft:#16303f;--k1:#f0a64b;--p:#aaa6ff;--other:#c9b27c;--warn:#ff8a80}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body)}
-h1,h2{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
-a{color:var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:20px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px}
+a{color:var(--hash)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--hash);outline-offset:2px}
+.wrap{max-width:1060px;margin:0 auto;padding:28px 20px 56px;display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.fam-base{--c:var(--base)}.fam-k1{--c:var(--k1)}.fam-p{--c:var(--p)}.fam-hash{--c:var(--hash)}.fam-fb{--c:var(--fb)}.fam-other{--c:var(--other)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -26,191 +30,255 @@ a{color:var(--accent)}
 <div class="wrap">
 
 <style>
-header h1{font-size:30px;line-height:1.15}
-header p{margin:6px 0 0;max-width:68ch;color:var(--muted)}
-.notice{margin-top:12px;border-left:3px solid var(--warn);padding:8px 12px;background:var(--surface);border-radius:0 6px 6px 0;max-width:80ch;font-size:14px}
+.eyebrow{font:500 13px/1 var(--mono);color:var(--muted)}
+header h1{font-size:clamp(28px,4.6vw,42px);font-weight:700;line-height:1.1;margin-top:10px;max-width:22ch}
+header .lede{margin:10px 0 0;max-width:62ch;color:var(--muted);font-size:17px}
+.draft{margin-top:14px;font-size:14.5px;max-width:78ch}
+.draft summary{cursor:pointer;list-style:none;display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.draft summary::-webkit-details-marker{display:none}
+.draft .pill{font:600 12px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;background:var(--k1);color:var(--card);padding:5px 8px;border-radius:5px}
+.draft .more{color:var(--hash);text-decoration:underline}
+.draft p{margin:8px 0 0;color:var(--muted)}
 </style>
 <header>
-  <h1>Post-quantum transaction cost calculator</h1>
-  <p>How much block space and fee a Bitcoin spend takes today, single-signature or multisig, and what the same spend would take under the signature upgrade now being designed.</p>
-  <p class="notice"><strong>Estimates from drafts.</strong> The "Waystone" rows follow the Bitcoin developers' revised proposal of 17 December 2026: P-521, SHRINCS, or both, each optionally joined with today's curve, secp256k1. Key and signature sizes are the ones given in that post. It says combined keys and signatures are joined together but does not give exact layouts, prefix values or multisig rules, so those parts are our reading. None of this is active on Bitcoin, and the numbers will change.</p>
+  <div class="eyebrow">PQ transaction cost calculator</div>
+  <h1>How big does a Bitcoin payment get with the new signatures?</h1>
+  <p class="lede">Pick a kind of wallet. The chart shows the size of one payment under each proposed option, measured against the same payment today. Fees follow size.</p>
+  <details class="draft">
+    <summary><span class="pill">Draft estimates</span><span>Nothing here is active on Bitcoin.</span><span class="more">What the estimates rest on</span></summary>
+    <p>The Waystone rows follow the Bitcoin developers' revised proposal of 17 December 2026: P-521, SHRINCS, or both, each optionally joined with today's curve, secp256k1. Key and signature sizes are the ones given in that post. It says combined keys and signatures are joined together but does not give exact layouts, prefix values or multisig rules, so those parts are our reading. The numbers will change as the drafts do.</p>
+  </details>
 </header>
 
 <style>
-.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
-@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
-.controls{display:flex;flex-direction:column;gap:14px}
-.controls h2,.results h2{font-size:18px}
-.field{display:flex;flex-direction:column;gap:4px}
-.field label{font-size:13px;color:var(--muted)}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:500 15px var(--mono)}
-.mode{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.mode label{text-align:center;padding:7px 6px;font-size:14px;font-weight:500;cursor:pointer;color:var(--muted)}
+.bar-controls{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:5px}
+.field>label,.field>.lab{font-size:13px;color:var(--muted);font-weight:500}
+input[type=number]{width:84px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:500 16px var(--mono)}
+.mode{display:inline-grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.mode label{text-align:center;padding:8px 14px;font-size:15px;font-weight:600;cursor:pointer;color:var(--muted);white-space:nowrap}
 .mode input{position:absolute;opacity:0;pointer-events:none}
-.mode input:checked+span{color:var(--accent)}
-.mode label:has(input:checked){background:var(--accent-soft)}
-.mode label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
-[hidden]{display:none!important}
-.policy{display:flex;align-items:center;gap:8px}
-.policy span{color:var(--muted)}
-.check{display:flex;gap:8px;align-items:flex-start;font-size:14px}
-.check input{margin-top:4px;accent-color:var(--accent)}
-.hint{font-size:12.5px;color:var(--muted);margin:0}
-details{border-top:1px solid var(--line);padding-top:12px}
-summary{cursor:pointer;font-weight:500}
-details .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-button{font:500 14px var(--body);padding:7px 12px;border-radius:6px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
-button:hover{background:var(--accent-soft)}
+.mode label:has(input:checked){background:var(--ink);color:var(--card)}
+.mode label:has(input:focus-visible){outline:3px solid var(--hash);outline-offset:-3px}
+.policy{display:flex;align-items:center;gap:8px}.policy input{width:64px}.policy span{color:var(--muted)}
+.unit{display:flex;align-items:center;gap:8px}.unit span{color:var(--muted);font-size:14px}
+details.settings{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+details.settings>summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--hash)}
+.adv{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px 24px;margin-top:14px}
+.adv input[type=number]{width:110px}
+.hint{font-size:13px;color:var(--muted);margin:0;max-width:44ch}
+.check{display:flex;gap:9px;align-items:flex-start;font-size:15px}
+.check input{margin-top:4px;accent-color:var(--hash);width:16px;height:16px}
+details.sizes{margin-top:16px}
+details.sizes>summary{cursor:pointer;font-weight:600;font-size:14.5px}
+.sizes .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+button.ghost{font:600 14px var(--body);padding:8px 12px;border-radius:8px;border:1.5px solid var(--hash);background:transparent;color:var(--hash);cursor:pointer;margin-top:12px}
+button.ghost:hover{background:var(--hash-soft)}
 </style>
-<div class="grid">
-<form class="panel controls" id="controls" autocomplete="off">
-  <h2>Your spend</h2>
-  <div class="mode" role="radiogroup" aria-label="Wallet type">
-    <label for="mode_single"><input type="radio" name="mode" id="mode_single" value="single"><span>Single signature</span></label>
-    <label for="mode_multi"><input type="radio" name="mode" id="mode_multi" value="multi" checked><span>Multisig</span></label>
-  </div>
-  <div class="field" id="f_policy">
-    <label for="m">Multisig policy</label>
-    <div class="policy">
-      <input type="number" id="m" min="1" max="15" value="2" aria-label="Signatures required">
-      <span>of</span>
-      <input type="number" id="n" min="1" max="15" value="3" aria-label="Total keys">
+<form class="card" id="controls" autocomplete="off">
+  <div class="bar-controls">
+    <div class="field"><span class="lab">Wallet</span>
+      <div class="mode" role="radiogroup" aria-label="Wallet type">
+        <label for="mode_single"><input type="radio" name="mode" id="mode_single" value="single"><span>One signer</span></label>
+        <label for="mode_multi"><input type="radio" name="mode" id="mode_multi" value="multi" checked><span>Multisig</span></label>
+      </div>
     </div>
-  </div>
-  <div class="row2">
+    <div class="field" id="f_policy"><label for="m">Policy</label>
+      <div class="policy"><input type="number" id="m" min="1" max="15" value="2" aria-label="Signatures required"><span>of</span><input type="number" id="n" min="1" max="15" value="3" aria-label="Total keys"></div>
+    </div>
     <div class="field"><label for="inputs">Inputs</label><input type="number" id="inputs" min="1" max="200" value="1"></div>
     <div class="field"><label for="outputs">Outputs</label><input type="number" id="outputs" min="1" max="200" value="2"></div>
+    <div class="field"><label for="rate">Fee rate</label><div class="unit"><input type="number" id="rate" min="0.1" step="0.1" value="10"><span>sat/vB</span></div></div>
   </div>
-  <div class="row2">
-    <div class="field"><label for="rate">Fee rate, sat/vB</label><input type="number" id="rate" min="0.1" step="0.1" value="10"></div>
-    <div class="field"><label for="price">BTC price, USD</label><input type="number" id="price" min="0" step="100" value="50000"></div>
-  </div>
-  <div class="field" id="f_fallback">
-    <label for="fallback">Signers on the fallback path</label>
-    <input type="number" id="fallback" min="0" max="15" value="1">
-    <p class="hint">A signer that lost its signing state, for example after restoring from a seed, must use the larger fallback signature.</p>
-  </div>
-  <div class="field">
-    <label for="depth">Script tree depth</label>
-    <input type="number" id="depth" min="0" max="128" value="0">
-    <p class="hint">0 means the address holds one script. Each extra level adds 32 bytes.</p>
-  </div>
-  <label class="check" for="backup"><input type="checkbox" id="backup" checked> <span>P-521 addresses also hold a SHRINCS backup leaf (one tree level)</span></label>
-  <label class="check" for="others"><input type="checkbox" id="others"> <span>Also show the NIST schemes SLH-DSA and ML-DSA</span></label>
-  <details>
-    <summary>Sizes used, in bytes</summary>
-    <div class="fields">
-      <div class="field"><label for="s_ecdsa">ECDSA signature</label><input type="number" id="s_ecdsa" min="1"></div>
-      <div class="field"><label for="s_schnorr">Schnorr signature</label><input type="number" id="s_schnorr" min="1"></div>
-      <div class="field"><label for="s_p521Sig">P-521 signature</label><input type="number" id="s_p521Sig" min="1"></div>
-      <div class="field"><label for="s_p521Key">P-521 public key</label><input type="number" id="s_p521Key" min="1"></div>
-      <div class="field"><label for="s_shrKey">SHRINCS public key</label><input type="number" id="s_shrKey" min="1"></div>
-      <div class="field"><label for="s_flag">Key type prefix</label><input type="number" id="s_flag" min="0"></div>
-      <div class="field"><label for="s_shrCompact">SHRINCS compact</label><input type="number" id="s_shrCompact" min="1"></div>
-      <div class="field"><label for="s_shrFallback">SHRINCS fallback</label><input type="number" id="s_shrFallback" min="1"></div>
-      <div class="field"><label for="s_slhSig">SLH-DSA signature</label><input type="number" id="s_slhSig" min="1"></div>
-      <div class="field"><label for="s_slhKey">SLH-DSA key</label><input type="number" id="s_slhKey" min="1"></div>
-      <div class="field"><label for="s_mldsaSig">ML-DSA signature</label><input type="number" id="s_mldsaSig" min="1"></div>
-      <div class="field"><label for="s_mldsaKey">ML-DSA key</label><input type="number" id="s_mldsaKey" min="1"></div>
+  <details class="settings">
+    <summary>More settings</summary>
+    <div class="adv">
+      <div class="field"><label for="price">BTC price, USD</label><input type="number" id="price" min="0" step="100" value="50000"></div>
+      <div class="field" id="f_fallback"><label for="fallback">Signers who lost their counter</label><input type="number" id="fallback" min="0" max="15" value="1">
+        <p class="hint">They must use the large fallback signature, for example after restoring from a seed.</p></div>
+      <div class="field"><label for="depth">Script tree depth</label><input type="number" id="depth" min="0" max="128" value="0">
+        <p class="hint">0 means the address holds one script. Each level adds 32 bytes.</p></div>
+      <div class="field" style="gap:12px">
+        <label class="check" for="backup"><input type="checkbox" id="backup" checked> <span>P-521 addresses also hold a SHRINCS backup leaf (one tree level)</span></label>
+        <label class="check" for="others"><input type="checkbox" id="others"> <span>Also show the NIST schemes SLH-DSA and ML-DSA</span></label>
+      </div>
     </div>
-    <p class="hint" style="margin-top:10px">The compact SHRINCS signature is 548 bytes at its smallest and grows to 4,615 bytes as one key signs more often. P-521 sizes are the 66-byte key and 131-byte signature given in the Waystone post.</p>
-    <button type="button" id="reset" style="margin-top:10px">Reset to draft values</button>
+    <details class="sizes">
+      <summary>Key and signature sizes, in bytes</summary>
+      <div class="fields">
+        <div class="field"><label for="s_ecdsa">ECDSA signature</label><input type="number" id="s_ecdsa" min="1"></div>
+        <div class="field"><label for="s_schnorr">Schnorr signature</label><input type="number" id="s_schnorr" min="1"></div>
+        <div class="field"><label for="s_p521Sig">P-521 signature</label><input type="number" id="s_p521Sig" min="1"></div>
+        <div class="field"><label for="s_p521Key">P-521 public key</label><input type="number" id="s_p521Key" min="1"></div>
+        <div class="field"><label for="s_shrKey">SHRINCS public key</label><input type="number" id="s_shrKey" min="1"></div>
+        <div class="field"><label for="s_flag">Key type prefix</label><input type="number" id="s_flag" min="0"></div>
+        <div class="field"><label for="s_shrCompact">SHRINCS compact</label><input type="number" id="s_shrCompact" min="1"></div>
+        <div class="field"><label for="s_shrFallback">SHRINCS fallback</label><input type="number" id="s_shrFallback" min="1"></div>
+        <div class="field"><label for="s_slhSig">SLH-DSA signature</label><input type="number" id="s_slhSig" min="1"></div>
+        <div class="field"><label for="s_slhKey">SLH-DSA key</label><input type="number" id="s_slhKey" min="1"></div>
+        <div class="field"><label for="s_mldsaSig">ML-DSA signature</label><input type="number" id="s_mldsaSig" min="1"></div>
+        <div class="field"><label for="s_mldsaKey">ML-DSA key</label><input type="number" id="s_mldsaKey" min="1"></div>
+      </div>
+      <p class="hint" style="margin-top:12px;max-width:80ch">The compact SHRINCS signature is 548 bytes at its smallest and grows to 4,615 bytes as one key signs more often. P-521 sizes are the 66-byte key and 131-byte signature given in the Waystone post.</p>
+      <button type="button" class="ghost" id="reset">Reset to draft values</button>
+    </details>
   </details>
 </form>
 
-<div class="results" style="display:flex;flex-direction:column;gap:20px;min-width:0">
+<style>
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:820px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:14px 16px 15px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile:hover{border-color:var(--c)}
+.tile:focus-visible{outline:3px solid var(--hash);outline-offset:2px}
+.tile .t-lab{font-size:13.5px;font-weight:600;color:var(--muted)}
+.tile .t-big{font:600 clamp(24px,3.4vw,32px)/1.15 var(--mono);font-variant-numeric:tabular-nums;margin-top:4px}
+.tile .t-big small{font-size:.5em;font-weight:500;color:var(--muted);margin-left:4px}
+.tile .t-x{font:600 15px var(--mono);color:var(--c)}
+.tile .t-fee{font-size:13px;color:var(--muted)}
+</style>
+<div class="tiles" id="tiles"></div>
 
 <style>
-.summary{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline}
-.summary .big{font:500 34px/1.1 var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
-.summary p{margin:0;max-width:60ch}
-.tablebox{overflow-x:auto;margin-top:14px}
-table{border-collapse:collapse;width:100%;min-width:640px}
-th{font-size:12.5px;font-weight:500;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-th:first-child,td:first-child{text-align:left;padding-left:0}
-td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
-tbody tr{cursor:pointer}
-tbody tr:hover td{background:var(--bg)}
-tr.sel td{background:var(--accent-soft)}
-.setup{display:flex;gap:8px;align-items:flex-start;text-align:left}
-.setup input{margin-top:4px;accent-color:var(--accent)}
-.setup .name{font-weight:500}
-.setup .note{font-size:12.5px;color:var(--muted);max-width:34ch}
-.tag{display:inline-block;font-size:11px;font-weight:500;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-left:6px;white-space:nowrap}
-.tag.design{border-color:var(--accent);color:var(--accent)}
-td.size{min-width:190px}
-.bar{height:8px;border-radius:2px;background:var(--today);margin:6px 0 0 auto;min-width:2px}
-.bar.design{background:var(--accent)}
-.bar.earlier{background:var(--line)}
-.bar.other{background:var(--other)}
-.flag{font-size:12.5px;color:var(--warn);margin-top:4px;text-align:left}
+.chart-head{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+.chart-head h2{font-size:22px;font-weight:700}
+.chart-head p{margin:0;color:var(--muted);font-size:14.5px}
+.chart{margin-top:16px;--n:4}
+.axis,.row{display:grid;grid-template-columns:minmax(150px,250px) minmax(0,1fr) 82px 62px;gap:0 14px;align-items:center}
+.axis{font:500 12px var(--mono);color:var(--muted);height:20px}
+.axis .ticks{position:relative;height:100%}
+.axis .ticks span{position:absolute;top:0;transform:translateX(-50%)}
+.axis .ticks span:first-child{transform:none}
+.group{margin-top:16px}
+.group-h{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding-bottom:5px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.group-h b{font:700 13px var(--display);text-transform:uppercase;letter-spacing:.07em;color:var(--c)}
+.group-h span{font-size:13px;color:var(--muted)}
+.row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(150px,250px) minmax(0,1fr) 82px 62px;gap:0 14px;align-items:center;width:100%;cursor:pointer;padding:7px 8px 7px 10px;margin:0 -8px 0 -10px;border-radius:8px;border-left:4px solid transparent}
+.row:hover{background:var(--soft)}
+.row[aria-pressed=true]{background:var(--soft);border-left-color:var(--c)}
+.row:focus-visible{outline:3px solid var(--hash);outline-offset:-2px}
+.row .name{font-size:15.5px;font-weight:600;line-height:1.25}
+.track{position:relative;height:22px;border-radius:4px;background-image:repeating-linear-gradient(90deg,var(--line) 0,var(--line) 1px,transparent 1px,transparent calc(100% / var(--n)));background-color:transparent}
+.track::after{content:"";position:absolute;top:-5px;bottom:-5px;left:calc(100% / var(--n));width:2px;background:var(--ink);opacity:.55}
+.fill{position:absolute;inset:3px auto 3px 0;display:flex;border-radius:3px;overflow:hidden;min-width:3px}
+.fill i{display:block;height:100%}
+.fill .b{background:var(--base)}.fill .x{background:var(--c)}
+.row .vb{font:600 16px var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.row .vb small{font-size:11.5px;font-weight:500;color:var(--muted);margin-left:3px}
+.row .mult{font:600 13.5px var(--mono);text-align:right;color:var(--c)}
+.row .flagdot{color:var(--warn);margin-left:6px}
+.keyline{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin-top:14px}
+.keyline i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:0;background:var(--base)}
+.keyline i.x{background:linear-gradient(90deg,var(--k1) 0 33%,var(--p) 33% 66%,var(--hash) 66%)}
+.keyline i.one{width:2px;height:14px;background:var(--ink);opacity:.55;vertical-align:-3px}
+.worst{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 20px;align-items:center;width:100%;cursor:pointer;margin-top:20px;padding:14px 16px;border-radius:10px;background:var(--fb-soft);border:1.5px solid transparent}
+.worst:hover,.worst[aria-pressed=true]{border-color:var(--fb)}
+.worst:focus-visible{outline:3px solid var(--hash);outline-offset:2px}
+.worst b{font:700 13px var(--display);text-transform:uppercase;letter-spacing:.07em;color:var(--fb)}
+.worst p{margin:3px 0 0;font-size:15px}
+.worst .w-num{text-align:right;white-space:nowrap}
+.worst .w-num strong{font:600 26px/1 var(--mono);font-variant-numeric:tabular-nums}
+.worst .w-num span{display:block;font:600 14px var(--mono);color:var(--fb);margin-top:4px}
+.worst .w-bar{grid-column:1/-1;display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--card)}
+.worst .w-bar i{display:block;height:100%}.worst .w-bar .b{background:var(--base)}.worst .w-bar .x{background:var(--fb)}
+.worst .w-cap{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+@media (max-width:640px){
+  .axis{display:none}
+  .row{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px}
+  .row .track{grid-column:1/-1;order:4}
+  .worst{grid-template-columns:minmax(0,1fr)}
+  .worst .w-num{text-align:left}
+}
 </style>
-<section class="panel">
-  <h2>Result</h2>
-  <div class="summary" style="margin-top:8px">
-    <span class="big" id="headline">&nbsp;</span>
-    <p id="headline-text"></p>
+<section class="card">
+  <div class="chart-head">
+    <h2 id="chart-title">Size of this payment</h2>
+    <p>Each bar is one option. The grey part is what the same payment costs today.</p>
   </div>
-  <div class="tablebox">
-    <table>
-      <thead><tr><th>Setup</th><th>Size, vB</th><th>Fee, sats</th><th>Fee, USD</th><th id="th-base">Against P2WSH</th><th>Fit in a block</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </div>
-  <p class="hint" style="margin-top:10px">Select a row to see where its bytes go. Bars share one scale. "Fit in a block" is how many such spends fill a block that holds nothing else.</p>
+  <div class="chart" id="chart"></div>
+  <div class="keyline"><span><i></i>today's size</span><span><i class="x"></i>extra with the new signatures</span><span><i class="one"></i>1× = the same payment today</span><span>Select a bar for its details.</span></div>
+  <button type="button" class="worst fam-fb" id="worst"></button>
 </section>
 
 <style>
-.stack{display:flex;height:22px;border-radius:4px;overflow:hidden;margin:12px 0 10px;background:var(--bg)}
+.detail h2{font-size:22px;font-weight:700}
+.detail .d-note{margin:6px 0 0;color:var(--muted);max-width:70ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px}
+.stats div{background:var(--bg);border-radius:8px;padding:10px 12px}
+.stats span{display:block;font-size:12.5px;color:var(--muted)}
+.stats b{font:600 19px/1.3 var(--mono);font-variant-numeric:tabular-nums}
+.flag{font-size:14px;color:var(--warn);margin-top:10px}
+.detail h3{font-size:16px;font-weight:700;margin-top:22px}
+.stack{display:flex;height:22px;border-radius:4px;overflow:hidden;margin:10px 0 12px;background:var(--bg)}
 .stack div{min-width:1px}
-.legend{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0;padding:0;list-style:none;max-width:560px}
-.legend li{display:flex;gap:8px;align-items:baseline;font-size:14px}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 28px;margin:0;padding:0;list-style:none}
+.legend li{display:flex;gap:8px;align-items:baseline;font-size:14.5px}
 .sw{width:10px;height:10px;border-radius:2px;flex:none;transform:translateY(1px)}
-.legend .num{margin-left:auto;white-space:nowrap;padding-left:16px}
-.calc{margin-top:14px}
+.legend .num{margin-left:auto;white-space:nowrap;padding-left:14px;font-size:13.5px}
+.c1{background:var(--c)}.c2{background:var(--base)}.c3{background:var(--other)}.c4{background:var(--line)}.c5{background:var(--muted)}
+details.fold{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+details.fold>summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--hash)}
 .calc ol{margin:10px 0 8px;padding-left:34px;font:400 13.5px/1.7 var(--mono);overflow-x:auto}
-.c1{background:var(--accent)}.c2{background:var(--today)}.c3{background:var(--other)}.c4{background:var(--line)}.c5{background:var(--muted)}
+.tablebox{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:14.5px}
+th{font-size:12.5px;font-weight:600;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left;padding-left:0}
 </style>
-<section class="panel">
-  <h2 id="bd-title">Where the bytes go</h2>
-  <p class="hint" id="bd-sub" style="margin-top:4px"></p>
+<section class="card detail" id="detail">
+  <div class="eyebrow">Selected option</div>
+  <h2 id="bd-title" style="margin-top:8px">&nbsp;</h2>
+  <p class="d-note" id="bd-note"></p>
+  <div id="bd-flags"></div>
+  <div class="stats" id="stats"></div>
+  <h3>Where the bytes go</h3>
+  <p class="hint" id="bd-sub" style="margin-top:4px;max-width:80ch"></p>
   <div class="stack" id="stack" role="img" aria-label="Byte breakdown"></div>
   <ul class="legend" id="legend"></ul>
-  <details class="calc" open>
+  <details class="fold calc">
     <summary>The calculation, line by line</summary>
     <ol id="calc"></ol>
-    <p class="hint">Each "1 +" or "3 +" in front of a size is the length prefix Bitcoin adds to that item.</p>
+    <p class="hint" style="max-width:80ch">Each "1 +" or "3 +" in front of a size is the length prefix Bitcoin adds to that item.</p>
+  </details>
+  <details class="fold">
+    <summary>All options as a table</summary>
+    <div class="tablebox"><table>
+      <thead><tr><th>Option</th><th>Size, vB</th><th>Fee, sats</th><th>Fee, USD</th><th>Against today</th><th>Fit in a block</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p class="hint" style="margin-top:8px;max-width:80ch">"Fit in a block" is how many such payments fill a block that holds nothing else.</p>
   </details>
 </section>
 
 <style>
-.notes h2{font-size:18px;margin-bottom:8px}
-.notes ul{margin:0;padding-left:18px;max-width:78ch}
-.notes li{margin:4px 0}
-.notes p{max-width:78ch;margin:10px 0 0;font-size:14px;color:var(--muted)}
+.notes ul{margin:12px 0 0;padding-left:20px;max-width:82ch;font-size:15px}
+.notes li{margin:5px 0}
+footer{font-size:14px;color:var(--muted)}
+footer p{max-width:86ch;margin:8px 0 0}
 </style>
-<section class="panel notes">
-  <h2>How this is calculated</h2>
-  <ul>
-    <li>Size in vB is (4 × non-witness bytes + witness bytes) ÷ 4. Signatures and scripts sit in the witness, so they count for a quarter of their size.</li>
-    <li>Every output is counted as 43 bytes, the size of a P2WSH, Taproot or P2MR output. The P2WPKH row uses 31-byte P2WPKH outputs.</li>
-    <li>Single-signature script-tree rows reveal one script: a key followed by OP_CHECKSIG.</li>
-    <li>Script-tree multisig uses one key per signer with OP_CHECKSIGADD, as in BIP-342. Signers who do not sign add one empty byte each.</li>
-    <li>Waystone is a P2MR output (BIP-360) with one kind of leaf and the BIP-342 signature opcodes. It allows six key types: P-521, SHRINCS, SHRINCS + P-521, and each of those with secp256k1 added. It does not allow secp256k1 alone; that row is shown because Hashcover proposes it.</li>
-    <li>A SHRINCS backup leaf is optional in Waystone. With the box ticked, the two P-521 rows assume the address also holds one, so their spend reveals one tree level (32 bytes). Rows that already contain SHRINCS assume an address with that single leaf.</li>
-    <li>Each public key is counted with a 1-byte prefix that names its type, as the Waystone post describes, and a control block is 1 byte plus 32 per tree level.</li>
-    <li>A combined key type is counted as one key element and one signature element, each made of the parts joined together, and every part must verify. The post says "concatenation" without giving the exact layout, so this is our reading. Multisig then works the same way for every key type.</li>
-    <li>Adding secp256k1 to a key type costs 96 or 97 witness bytes per single-signature input, about 24 vB: a 32-byte key and a 64-byte signature.</li>
-    <li>The 0xC2 draft raises the largest allowed witness element to 6,000 bytes, and elements above that are flagged. Waystone says limits will change for some opcodes but gives no number.</li>
-  </ul>
+<section class="card notes">
+  <details class="fold" style="margin-top:0;border-top:0;padding-top:0">
+    <summary>How this is calculated</summary>
+    <ul>
+      <li>Size in vB is (4 × non-witness bytes + witness bytes) ÷ 4. Signatures and scripts sit in the witness, so they count for a quarter of their size.</li>
+      <li>Every output is counted as 43 bytes, the size of a P2WSH, Taproot or P2MR output. The P2WPKH row uses 31-byte P2WPKH outputs.</li>
+      <li>Single-signature script-tree rows reveal one script: a key followed by OP_CHECKSIG.</li>
+      <li>Script-tree multisig uses one key per signer with OP_CHECKSIGADD, as in BIP-342. Signers who do not sign add one empty byte each.</li>
+      <li>Waystone is a P2MR output (BIP-360) with one kind of leaf and the BIP-342 signature opcodes. It allows six key types: P-521, SHRINCS, SHRINCS + P-521, and each of those with secp256k1 added. It does not allow secp256k1 alone; that row is shown because Hashcover proposes it.</li>
+      <li>A SHRINCS backup leaf is optional in Waystone. With the box ticked, the two P-521 rows assume the address also holds one, so their spend reveals one tree level (32 bytes). Rows that already contain SHRINCS assume an address with that single leaf.</li>
+      <li>Each public key is counted with a 1-byte prefix that names its type, as the Waystone post describes, and a control block is 1 byte plus 32 per tree level.</li>
+      <li>A combined key type is counted as one key element and one signature element, each made of the parts joined together, and every part must verify. The post says "concatenation" without giving the exact layout, so this is our reading. Multisig then works the same way for every key type.</li>
+      <li>Adding secp256k1 to a key type costs 96 or 97 witness bytes per single-signature input, about 24 vB: a 32-byte key and a 64-byte signature.</li>
+      <li>The 0xC2 draft raises the largest allowed witness element to 6,000 bytes, and elements above that are flagged. Waystone says limits will change for some opcodes but gives no number.</li>
+    </ul>
+  </details>
+</section>
+<footer>
   <p>Sources: <a href="https://delvingbitcoin.org/t/waystone-bitcoin-cryptography-upgrade-proposal/3789">Waystone: Bitcoin cryptography upgrade proposal</a> (17 December 2026), the <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">earlier design</a> it replaces, <a href="https://hashcover.org/">Hashcover</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP-360</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md">SHRINCS draft</a> (submitted as <a href="https://github.com/bitcoin/bips/pull/2407">bitcoin/bips #2407</a> on 10 December), <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki">leaf version 0xC2 draft</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki">BIP-342</a>. This is a planning aid, not financial advice.</p>
   <p>Open source under the MIT licence: <a href="https://github.com/leoxbt/pq-multisig-calculator">github.com/leoxbt/pq-multisig-calculator</a>. Found a wrong number? <a href="https://github.com/leoxbt/pq-multisig-calculator/issues/new">Report it</a>.</p>
   <p id="stamp"></p>
-</section>
+</footer>
 
-</div>
-</div>
 </div>
 
 <script>
@@ -223,7 +291,15 @@ td.size{min-width:190px}
   var selected = 'shr';
   var fmt = function (n) { return Math.round(n).toLocaleString('en-US'); };
   var usd = function (n) { return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var times = function (x) { return x.toFixed(x < 10 ? 2 : 1) + '×'; };
   var clamp = function (v, lo, hi, d) { v = parseFloat(v); if (!isFinite(v)) v = d; return Math.min(hi, Math.max(lo, v)); };
+
+  var FAMILY = { p2wsh: 'base', p2wpkh: 'base', p2tr: 'base', p2trkey: 'base', p2mr: 'k1', p521: 'p', p521k1: 'p',
+    shr: 'hash', shrk1: 'hash', hybrid: 'hash', triple: 'hash', shrfb: 'fb', slh: 'other', mldsa: 'other' };
+  var SHORT = { p2wsh: 'P2WSH multisig', p2wpkh: 'P2WPKH (bc1q)', p2tr: 'Taproot script path', p2trkey: 'Taproot key path (bc1p)',
+    p2mr: 'Today\'s curve in a script tree', p521: 'P-521', p521k1: 'P-521 + today\'s curve', shr: 'SHRINCS',
+    shrk1: 'SHRINCS + today\'s curve', hybrid: 'SHRINCS + P-521', triple: 'SHRINCS + P-521 + today\'s curve',
+    slh: 'SLH-DSA-128s', mldsa: 'ML-DSA-44' };
 
   function setSizes(src) { sizeKeys.forEach(function (k) { $('s_' + k).value = src[k]; }); }
   setSizes(DRAFT);
@@ -244,54 +320,90 @@ td.size{min-width:190px}
   }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function pick(id) { selected = id; render(); }
 
   function render() {
     var p = read();
     var rows = computeAll(p);
-    if (!rows.some(function (r) { return r.id === selected; })) selected = 'shr';
-    var max = Math.max.apply(null, rows.map(function (r) { return r.vsize; }));
-    var body = $('rows'); body.textContent = '';
-    rows.forEach(function (r) {
-      var tr = el('tr', r.id === selected ? 'sel' : '');
-      var td = el('td');
-      var setup = el('label', 'setup');
-      var radio = el('input'); radio.type = 'radio'; radio.name = 'row'; radio.id = 'row_' + r.id; radio.checked = r.id === selected;
-      radio.addEventListener('change', function () { selected = r.id; render(); });
-      var txt = el('span');
-      var name = el('span', 'name', r.label);
-      var tagText = { today: 'Works today', design: 'Waystone', earlier: 'Hashcover', other: 'Comparison' }[r.group];
-      var tag = el('span', 'tag' + (r.group === 'design' ? ' design' : ''), tagText);
-      name.appendChild(tag);
-      txt.appendChild(name); txt.appendChild(el('div', 'note', r.note));
-      r.flags.forEach(function (f) { txt.appendChild(el('div', 'flag', f)); });
-      setup.appendChild(radio); setup.appendChild(txt); td.appendChild(setup); tr.appendChild(td);
-      var size = el('td', 'num size', fmt(r.vsize));
-      var bar = el('div', 'bar' + (r.group === 'today' ? '' : ' ' + r.group));
-      bar.style.width = (100 * r.vsize / max).toFixed(1) + '%';
-      size.appendChild(bar); tr.appendChild(size);
-      tr.appendChild(el('td', 'num', fmt(r.fee)));
-      tr.appendChild(el('td', 'num', usd(r.usd)));
-      tr.appendChild(el('td', 'num', r === rows[0] ? 'baseline' : r.multiple.toFixed(r.multiple < 10 ? 2 : 1) + '×'));
-      tr.appendChild(el('td', 'num', fmt(r.perBlock)));
-      tr.addEventListener('click', function (ev) { if (ev.target.tagName !== 'INPUT') { selected = r.id; render(); } });
-      body.appendChild(tr);
+    var by = {}; rows.forEach(function (r) { by[r.id] = r; });
+    if (!by[selected]) selected = 'shr';
+    var today = rows[0], single = p.mode === 'single';
+    var what = (single ? 'One signer' : p.m + '-of-' + p.n + ' multisig') + ', ' + p.inputs + ' input' + (p.inputs === 1 ? '' : 's') + ', ' + p.outputs + ' output' + (p.outputs === 1 ? '' : 's');
+    var lost = single ? 'The signer lost its counter' : p.fallback + ' of the ' + p.m + ' signer' + (p.m === 1 ? '' : 's') + ' lost the counter';
+
+    // Headline tiles
+    var tiles = $('tiles'); tiles.textContent = '';
+    [[today.id, 'Today'], ['p521', 'Waystone everyday: P-521'], ['shr', 'With SHRINCS'], ['shrfb', 'If a counter is lost']].forEach(function (t) {
+      var r = by[t[0]], b = el('button', 'tile fam-' + FAMILY[r.id]); b.type = 'button';
+      b.appendChild(el('span', 't-lab', t[1]));
+      var big = el('span', 't-big', fmt(r.vsize)); big.appendChild(el('small', '', 'vB')); b.appendChild(big);
+      b.appendChild(el('span', 't-x', r === today ? SHORT[r.id] : times(r.multiple) + ' today'));
+      b.appendChild(el('span', 't-fee', fmt(r.fee) + ' sats · ' + usd(r.usd)));
+      b.addEventListener('click', function () { pick(r.id); });
+      tiles.appendChild(b);
     });
 
-    var shr = rows.filter(function (r) { return r.id === 'shr'; })[0];
-    var fb = rows.filter(function (r) { return r.id === 'shrfb'; })[0];
-    $('headline').textContent = shr.multiple.toFixed(2) + '×';
-    $('th-base').textContent = p.mode === 'single' ? 'Against P2WPKH' : 'Against P2WSH';
-    $('headline-text').textContent = p.mode === 'single'
-      ? 'A single-signature spend with a compact SHRINCS signature takes ' + fmt(shr.vsize) + ' vB against ' + fmt(rows[0].vsize) +
-        ' vB for P2WPKH today. With the fallback signature it takes ' + fmt(fb.vsize) + ' vB, ' + fb.multiple.toFixed(1) + '× today.'
-      : 'A ' + p.m + '-of-' + p.n + ' spend with compact SHRINCS signatures takes ' + fmt(shr.vsize) + ' vB against ' + fmt(rows[0].vsize) +
-        ' vB for P2WSH today. With ' + p.fallback + ' signer' + (p.fallback === 1 ? '' : 's') + ' on the fallback path it takes ' + fmt(fb.vsize) + ' vB, ' + fb.multiple.toFixed(1) + '× today.';
+    // Chart, measured in multiples of today's size
+    $('chart-title').textContent = 'Size of this payment: ' + what;
+    var groups = [
+      { fam: 'base', title: 'Works today', sub: '', ids: [rows[0].id, rows[1].id] },
+      { fam: 'k1', title: 'Hashcover', sub: 'Keeps today\'s curve. Waystone does not allow this option.', ids: ['p2mr'] },
+      { fam: 'p', title: 'Waystone, elliptic curves only', sub: p.backup ? 'The address also holds a SHRINCS backup leaf.' : 'No hash-based backup in the address.', ids: ['p521', 'p521k1'] },
+      { fam: 'hash', title: 'Waystone, with SHRINCS', sub: 'Compact signatures: every signer still has its counter.', ids: ['shr', 'shrk1', 'hybrid', 'triple'] }
+    ];
+    if (p.others) groups.push({ fam: 'other', title: 'NIST standards', sub: 'For comparison only.', ids: ['slh', 'mldsa'] });
+    var maxMult = 1;
+    groups.forEach(function (g) { g.ids.forEach(function (id) { maxMult = Math.max(maxMult, by[id].multiple); }); });
+    var n = Math.max(2, Math.ceil(maxMult * 1.02));
+    var chart = $('chart'); chart.textContent = ''; chart.style.setProperty('--n', n);
+    var axis = el('div', 'axis'); axis.appendChild(el('span')); var ticks = el('div', 'ticks');
+    var step = Math.ceil(n / 9);
+    for (var k = 0; k <= n; k += step) { var t = el('span', '', k === 0 ? '0' : k + '×'); t.style.left = (100 * k / n) + '%'; ticks.appendChild(t); }
+    axis.appendChild(ticks); axis.appendChild(el('span')); axis.appendChild(el('span')); chart.appendChild(axis);
+    groups.forEach(function (g) {
+      var box = el('div', 'group fam-' + g.fam), h = el('div', 'group-h');
+      h.appendChild(el('b', '', g.title)); if (g.sub) h.appendChild(el('span', '', g.sub)); box.appendChild(h);
+      g.ids.forEach(function (id) {
+        var r = by[id], b = el('button', 'row fam-' + FAMILY[id]); b.type = 'button'; b.setAttribute('aria-pressed', id === selected ? 'true' : 'false');
+        b.setAttribute('aria-label', SHORT[id] + ': ' + fmt(r.vsize) + ' vB, ' + times(r.multiple) + ' today');
+        var name = el('span', 'name', SHORT[id]); if (r.flags.length) name.appendChild(el('span', 'flagdot', '▲'));
+        b.appendChild(name);
+        var track = el('span', 'track'), fill = el('span', 'fill');
+        var bw = Math.min(r.multiple, 1), xw = Math.max(r.multiple - 1, 0);
+        fill.style.width = (100 * r.multiple / n) + '%';
+        var bi = el('i', 'b'); bi.style.width = (100 * bw / r.multiple) + '%'; fill.appendChild(bi);
+        if (xw > 0) { var xi = el('i', 'x'); xi.style.width = (100 * xw / r.multiple) + '%'; fill.appendChild(xi); }
+        track.appendChild(fill); b.appendChild(track);
+        var vb = el('span', 'vb', fmt(r.vsize)); vb.appendChild(el('small', '', 'vB')); b.appendChild(vb);
+        b.appendChild(el('span', 'mult', r === today ? '1×' : times(r.multiple)));
+        b.addEventListener('click', function () { pick(id); });
+        box.appendChild(b);
+      });
+      chart.appendChild(box);
+    });
 
-    var ec = rows.filter(function (x) { return x.id === 'p521'; })[0];
-    $('headline-text').textContent += ' Everyday spending from a Waystone P-521 leaf takes ' + fmt(ec.vsize) + ' vB, ' + ec.multiple.toFixed(2) + '× today.';
+    // The expensive case, on its own scale
+    var fb = by.shrfb, worst = $('worst'); worst.textContent = '';
+    worst.setAttribute('aria-pressed', selected === 'shrfb' ? 'true' : 'false');
+    var wt = el('span'); wt.appendChild(el('b', '', 'The expensive case'));
+    wt.appendChild(el('p', '', (!single && p.fallback === 0) ? 'No signer has lost its counter, so this equals the SHRINCS row. Raise the number under More settings to see the cost.' : lost + ' and must use the large SHRINCS fallback signature, for example after restoring a wallet from its seed.'));
+    worst.appendChild(wt);
+    var wn = el('span', 'w-num'); wn.appendChild(el('strong', '', fmt(fb.vsize) + ' vB')); wn.appendChild(el('span', '', times(fb.multiple) + ' today')); worst.appendChild(wn);
+    var wb = el('span', 'w-bar'); var w1 = el('i', 'b'); w1.style.width = (100 / Math.max(fb.multiple, 1)) + '%'; wb.appendChild(w1);
+    var w2 = el('i', 'x'); w2.style.width = (100 - 100 / Math.max(fb.multiple, 1)) + '%'; wb.appendChild(w2); worst.appendChild(wb);
+    worst.appendChild(el('span', 'w-cap', 'This bar has its own scale. The grey part is the same payment today.'));
 
-    var r = rows.filter(function (x) { return x.id === selected; })[0];
-    $('bd-title').textContent = 'Where the bytes go: ' + r.label;
+    // Selected option
+    var r = by[selected], det = $('detail');
+    det.className = 'card detail fam-' + FAMILY[r.id];
+    $('bd-title').textContent = r.label;
+    $('bd-note').textContent = r.note + ' ' + what + '.';
+    var fl = $('bd-flags'); fl.textContent = ''; r.flags.forEach(function (f) { fl.appendChild(el('div', 'flag', '▲ ' + f)); });
+    var stats = $('stats'); stats.textContent = '';
+    [['Size', fmt(r.vsize) + ' vB'], ['Fee at ' + p.rate + ' sat/vB', fmt(r.fee) + ' sats'], ['Fee in USD', usd(r.usd)],
+     ['Against today', r === today ? 'baseline' : times(r.multiple)], ['Fit in a block', fmt(r.perBlock)]].forEach(function (x) {
+      var d = el('div'); d.appendChild(el('span', '', x[0])); d.appendChild(el('b', '', x[1])); stats.appendChild(d);
+    });
     $('bd-sub').textContent = 'Raw bytes of the whole transaction, ' + fmt(r.base + 2 + p.inputs * r.witness) + ' in total. Witness bytes count for a quarter toward size.';
     var parts = [
       ['Signatures', p.inputs * r.parts.signatures, 'c1'],
@@ -309,6 +421,14 @@ td.size{min-width:190px}
     });
     var calc = $('calc'); calc.textContent = '';
     r.lines.forEach(function (line) { calc.appendChild(el('li', '', line.replace(/ x /g, ' × ').replace(/ \/ /g, ' ÷ '))); });
+
+    // Plain table of every option
+    var body = $('rows'); body.textContent = '';
+    rows.forEach(function (x) {
+      var tr = el('tr'); tr.appendChild(el('td', '', x.label));
+      [fmt(x.vsize), fmt(x.fee), usd(x.usd), x === today ? 'baseline' : times(x.multiple), fmt(x.perBlock)].forEach(function (v) { tr.appendChild(el('td', 'num', v)); });
+      body.appendChild(tr);
+    });
   }
 
   function applyHash() { var single = location.hash === '#single'; $('mode_single').checked = single; $('mode_multi').checked = !single; render(); }
@@ -317,6 +437,7 @@ td.size{min-width:190px}
   $('controls').addEventListener('input', render);
   $('controls').addEventListener('submit', function (e) { e.preventDefault(); });
   $('reset').addEventListener('click', function () { setSizes(DRAFT); render(); });
+  $('worst').addEventListener('click', function () { pick('shrfb'); });
   $('stamp').textContent = 'Version ' + VERSION + ', 18 December 2026. This page runs entirely in your browser. It makes no network requests, asks for no addresses or keys, and stores nothing.';
   applyHash();
 })();

@@ -1,5 +1,5 @@
 // Size model. Pure functions, no DOM. Weight = 4 x base bytes + witness bytes; vB = weight / 4.
-const VERSION = '0.6';
+const VERSION = '0.7';
 const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, p521Sig: 131, p521Key: 66, shrKey: 48, shrCompact: 548, shrFallback: 5777,
   slhSig: 7856, slhKey: 32, mldsaSig: 2420, mldsaKey: 1312 };
 const TX_OVERHEAD = 10, IN_BASE = 41, OUT_BASE = 43, SEGWIT_FLAG = 2;

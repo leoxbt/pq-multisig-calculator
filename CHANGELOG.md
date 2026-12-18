@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7 — 2026-12-18
+
+- New page design. The numbers and the model are unchanged from 0.6.
+- One chart measured in multiples of today's size: the grey part of each bar
+  is the same payment today, the coloured part is the extra.
+- Options are grouped: works today, Hashcover, Waystone with elliptic curves
+  only, Waystone with SHRINCS. Colour names the kind of signature.
+- Four headline figures at the top, and the lost-counter case shown apart on
+  its own scale so it no longer flattens the other bars.
+- Settings moved into one bar, with the less common ones under "More
+  settings". Details, the line-by-line calculation and the full table are
+  shown for the selected option.
+
 ## 0.6 — 2026-12-18
 
 - Rebuilt the draft rows around Waystone, the developers' revised proposal
