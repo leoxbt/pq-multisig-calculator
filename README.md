@@ -12,42 +12,48 @@ It compares, for any m-of-n policy and for single-signature spends:
 |---|---|
 | P2WSH multisig, P2WPKH | Works today |
 | Taproot script path, Taproot key path | Works today |
-| P2MR with Schnorr keys | Earlier draft (BIP-360) |
-| New output with P-521 keys | 7 December 2026 design sketch |
-| New output, P-521 + secp256k1 | Added to the sketch on 8 December, script layout estimated |
-| New output with compact SHRINCS signatures | 7 December 2026 design sketch |
-| New output with signers on the SHRINCS fallback path | 7 December 2026 design sketch |
-| New output, hybrid SHRINCS + P-521 | 7 December 2026 design sketch, script layout estimated |
-| New output, SHRINCS + P-521 + secp256k1 | Added to the sketch on 8 December, script layout estimated |
+| P2MR with secp256k1 keys | Proposed by Hashcover; not allowed in Waystone |
+| Waystone, P-521 | Waystone proposal, 17 December 2026 |
+| Waystone, P-521 + secp256k1 | Waystone proposal |
+| Waystone, SHRINCS compact | Waystone proposal |
+| Waystone, SHRINCS with signers on the fallback path | Waystone proposal |
+| Waystone, SHRINCS + secp256k1 | Waystone proposal |
+| Waystone, SHRINCS + P-521 | Waystone proposal |
+| Waystone, SHRINCS + P-521 + secp256k1 | Waystone proposal |
 
-For a 2-of-3 with one input and two outputs:
+For one input and two outputs:
 
-| Setup | Size |
-|---|---|
-| P2WSH today | 201 vB |
-| P-521 keys | 267 vB |
-| P-521 + secp256k1 | 328 vB |
-| Compact SHRINCS | 453 vB |
-| Hybrid SHRINCS + P-521 | 575 vB |
-| SHRINCS + P-521 + secp256k1 | 634 vB |
-| One signer on the SHRINCS fallback | 1,761 vB |
+| Setup | Single signature | 2-of-3 |
+|---|---|---|
+| Today (P2WPKH / P2WSH) | 141 vB | 201 vB |
+| P2MR with secp256k1 | 164 vB | 198 vB |
+| Waystone, P-521 | 197 vB | 265 vB |
+| Waystone, P-521 + secp256k1 | 221 vB | 323 vB |
+| Waystone, SHRINCS compact | 289 vB | 453 vB |
+| Waystone, SHRINCS + secp256k1 | 314 vB | 511 vB |
+| Waystone, SHRINCS + P-521 | 339 vB | 570 vB |
+| Waystone, SHRINCS + P-521 + secp256k1 | 363 vB | 626 vB |
+| SHRINCS, one signer on the fallback path | 1,597 vB | 1,761 vB |
 
-For a single-signature spend the same rows give 141 vB (P2WPKH), 198 vB,
-223 vB, 289 vB, 340 vB, 365 vB and 1,597 vB. Add `#single` to the address to
-open that view.
+The two P-521 rows assume the address also holds a SHRINCS backup leaf.
+Without one they are 189 and 257 vB, and 213 and 315 vB with secp256k1.
+Add `#single` to the address to open the single-signature view.
 
 ## Status: estimates from drafts
 
-The "new output" rows follow the Bitcoin developers' design sketch of
-7 December 2026, as revised on 8 December to allow today's curve, secp256k1,
-inside hybrids. SHRINCS sizes come from the SHRINCS draft. The sketch does
-not say how P-521 keys and signatures are encoded, so this tool assumes a
-67-byte compressed key and a 132-byte signature; both are editable.
+The "Waystone" rows follow the Bitcoin developers' revised proposal of
+17 December 2026. Key and signature sizes are the ones given in that post:
+66 and 131 bytes for P-521, 48 bytes and 548 to 4,615 bytes (compact) or
+5,777 bytes (fallback) for SHRINCS. The post says combined keys and
+signatures are joined together but gives no exact layout, prefix values or
+multisig rules; those parts are this tool's reading and may change.
 
-- [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), Delving Bitcoin, 7 December 2026, revised 8 December
-- [SHRINCS draft](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md), submitted as [bitcoin/bips #2407](https://github.com/bitcoin/bips/pull/2407) on 10 December 2026
+- [Waystone: Bitcoin cryptography upgrade proposal](https://delvingbitcoin.org/t/waystone-bitcoin-cryptography-upgrade-proposal/3789), Delving Bitcoin, 17 December 2026
+- [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), the earlier design it replaces
+- [Hashcover](https://hashcover.org/), which proposes P2MR and SHRINCS with today's curve kept
+- [SHRINCS draft](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md), submitted as [bitcoin/bips #2407](https://github.com/bitcoin/bips/pull/2407)
 - [Tapscript leaf version 0xC2 draft](https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki)
-- [BIP-360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki), version 0.12.1
+- [BIP-360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 None of this is active on Bitcoin and the numbers will change. This is a
 planning aid, not financial advice, and it makes no claim that anything is
@@ -84,34 +90,34 @@ node build.js    # rebuilds index.html from template.html and model.js
 - P2WPKH: 72-byte ECDSA signature, 33-byte key, 31-byte outputs.
 - Taproot key path: one 64-byte Schnorr signature.
 - P2WSH: 72-byte ECDSA signatures, 33-byte keys.
-- Single-signature P2MR: one script, a key followed by OP_CHECKSIG.
+- Single-signature script-tree rows: one script, a key followed by
+  OP_CHECKSIG.
 - Script-tree multisig: one key per signer with OP_CHECKSIGADD, as in BIP-342.
   A signer who does not sign adds one empty byte.
-- Leaf version 0xC2 draft: each public key carries a 1-byte algorithm flag.
+- Every script-tree public key carries a 1-byte prefix naming its type.
 - Control block: 33 + 32 per tree level for Taproot, 1 + 32 per level for P2MR.
-- P-521 (assumed): 67-byte public key, 132-byte signature. A P-521 script
-  always sits beside a SHRINCS backup script, so its spend reveals at least
-  one tree level.
-- secp256k1 inside a hybrid: 32-byte key, 64-byte Schnorr signature. The
-  design allows it only together with P-521. It adds 100 witness bytes
-  (25 vB) to a single-signature input.
-- Rows that combine schemes: one key and one signature per scheme for each
-  signer, and all must verify. In multisig a signer with two or three keys
-  needs two or three extra opcodes to combine the results.
-- SHRINCS: 48-byte public key, 548-byte compact signature (growing to 4,619
+- P-521: 66-byte public key, 131-byte signature (Waystone post).
+- SHRINCS: 48-byte public key, 548-byte compact signature (growing to 4,615
   as a key signs more), 5,777-byte fallback signature.
-- Flags: a witness element over 6,000 bytes (the draft limit) and a
+- secp256k1 inside a combined key: 32-byte key, 64-byte signature. It adds 96
+  or 97 witness bytes (about 24 vB) to a single-signature input.
+- Combined key types: one key element and one signature element, each the
+  parts joined together. Every part must verify.
+- Backup leaf: with the box ticked, the two P-521 rows sit one tree level
+  deep, beside a SHRINCS backup leaf. Rows that already contain SHRINCS
+  assume an address with that single leaf.
+- Flags: a witness element over 6,000 bytes (the 0xC2 draft limit) and a
   transaction over 400,000 weight units (today's relay limit).
 
 ## Known limits
 
-- The script layout of every row that combines schemes is an estimate. The
-  design says all signatures must verify but defines no script.
+- The layout of combined keys and signatures is this tool's reading of the
+  word "concatenation" in the Waystone post. Prefix values, any extra
+  signature bytes and multisig rules are not yet specified.
 - Combined rows use compact SHRINCS signatures. A signer on the fallback
   path is modelled only in the SHRINCS-only row.
-- P-521 key and signature sizes are assumptions until the BIP drafts appear.
-- The signature encoding in the 0xC2 draft may add bytes; that draft still
-  has open TODOs.
+- Waystone says stack limits will change for some opcodes without giving
+  numbers.
 - All signers use the same key type. Mixed policies are not modelled yet.
 - Compact signature growth is one editable number, not a curve.
 

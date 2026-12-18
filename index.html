@@ -33,7 +33,7 @@ header p{margin:6px 0 0;max-width:68ch;color:var(--muted)}
 <header>
   <h1>Post-quantum transaction cost calculator</h1>
   <p>How much block space and fee a Bitcoin spend takes today, single-signature or multisig, and what the same spend would take under the signature upgrade now being designed.</p>
-  <p class="notice"><strong>Estimates from drafts.</strong> The "new output" rows follow the Bitcoin developers' design sketch of 7 December 2026, as revised on 8 December: SHRINCS, P-521, or both, each optionally combined with today's curve, secp256k1. The sketch gives no P-521 encoding and no script layouts, so the 67-byte key and 132-byte signature are our assumptions, and you can change them. SHRINCS sizes come from the SHRINCS draft. None of this is active on Bitcoin, and the numbers will change.</p>
+  <p class="notice"><strong>Estimates from drafts.</strong> The "Waystone" rows follow the Bitcoin developers' revised proposal of 17 December 2026: P-521, SHRINCS, or both, each optionally joined with today's curve, secp256k1. Key and signature sizes are the ones given in that post. It says combined keys and signatures are joined together but does not give exact layouts, prefix values or multisig rules, so those parts are our reading. None of this is active on Bitcoin, and the numbers will change.</p>
 </header>
 
 <style>
@@ -94,8 +94,9 @@ button:hover{background:var(--accent-soft)}
   <div class="field">
     <label for="depth">Script tree depth</label>
     <input type="number" id="depth" min="0" max="128" value="0">
-    <p class="hint">0 means the address holds one script. Each extra level adds 32 bytes. P-521 rows always use at least 1.</p>
+    <p class="hint">0 means the address holds one script. Each extra level adds 32 bytes.</p>
   </div>
+  <label class="check" for="backup"><input type="checkbox" id="backup" checked> <span>P-521 addresses also hold a SHRINCS backup leaf (one tree level)</span></label>
   <label class="check" for="others"><input type="checkbox" id="others"> <span>Also show the NIST schemes SLH-DSA and ML-DSA</span></label>
   <details>
     <summary>Sizes used, in bytes</summary>
@@ -105,7 +106,7 @@ button:hover{background:var(--accent-soft)}
       <div class="field"><label for="s_p521Sig">P-521 signature</label><input type="number" id="s_p521Sig" min="1"></div>
       <div class="field"><label for="s_p521Key">P-521 public key</label><input type="number" id="s_p521Key" min="1"></div>
       <div class="field"><label for="s_shrKey">SHRINCS public key</label><input type="number" id="s_shrKey" min="1"></div>
-      <div class="field"><label for="s_flag">Algorithm flag</label><input type="number" id="s_flag" min="0"></div>
+      <div class="field"><label for="s_flag">Key type prefix</label><input type="number" id="s_flag" min="0"></div>
       <div class="field"><label for="s_shrCompact">SHRINCS compact</label><input type="number" id="s_shrCompact" min="1"></div>
       <div class="field"><label for="s_shrFallback">SHRINCS fallback</label><input type="number" id="s_shrFallback" min="1"></div>
       <div class="field"><label for="s_slhSig">SLH-DSA signature</label><input type="number" id="s_slhSig" min="1"></div>
@@ -113,7 +114,7 @@ button:hover{background:var(--accent-soft)}
       <div class="field"><label for="s_mldsaSig">ML-DSA signature</label><input type="number" id="s_mldsaSig" min="1"></div>
       <div class="field"><label for="s_mldsaKey">ML-DSA key</label><input type="number" id="s_mldsaKey" min="1"></div>
     </div>
-    <p class="hint" style="margin-top:10px">The compact SHRINCS signature is 548 bytes at its smallest and grows to 4,619 bytes as one key signs more often. P-521 sizes assume a compressed key and a fixed-length signature of two 66-byte values.</p>
+    <p class="hint" style="margin-top:10px">The compact SHRINCS signature is 548 bytes at its smallest and grows to 4,615 bytes as one key signs more often. P-521 sizes are the 66-byte key and 131-byte signature given in the Waystone post.</p>
     <button type="button" id="reset" style="margin-top:10px">Reset to draft values</button>
   </details>
 </form>
@@ -194,15 +195,16 @@ td.size{min-width:190px}
   <ul>
     <li>Size in vB is (4 × non-witness bytes + witness bytes) ÷ 4. Signatures and scripts sit in the witness, so they count for a quarter of their size.</li>
     <li>Every output is counted as 43 bytes, the size of a P2WSH, Taproot or P2MR output. The P2WPKH row uses 31-byte P2WPKH outputs.</li>
-    <li>Single-signature P2MR rows reveal one script, a key followed by OP_CHECKSIG. Rows that combine schemes use one key per scheme, with OP_CHECKSIGVERIFY on every key except the last.</li>
+    <li>Single-signature script-tree rows reveal one script: a key followed by OP_CHECKSIG.</li>
     <li>Script-tree multisig uses one key per signer with OP_CHECKSIGADD, as in BIP-342. Signers who do not sign add one empty byte each.</li>
-    <li>The 7 December design is an output like P2MR that commits to a tree of scripts: P-521 scripts for daily use and at least one SHRINCS script as backup. A P-521 spend therefore always reveals one tree level. Since 8 December the design also allows today's curve, secp256k1, but only combined with P-521 and never alone.</li>
-    <li>Each public key is counted with a 1-byte algorithm flag, as in the 0xC2 draft, and a control block is 1 byte plus 32 per tree level.</li>
-    <li>Rows that combine schemes need one signature per scheme from each signer, and all of them must verify. The design gives no script for this, so the layout is an estimate: in multisig, a signer with two or three keys needs two or three extra opcodes to combine the results.</li>
-    <li>Adding secp256k1 to a P-521 or SHRINCS + P-521 spend costs 100 witness bytes per single-signature input, which is 25 vB: a 32-byte key and a 64-byte signature, plus framing.</li>
-    <li>The draft raises the largest allowed witness element to 6,000 bytes. Schemes with larger signatures are flagged.</li>
+    <li>Waystone is a P2MR output (BIP-360) with one kind of leaf and the BIP-342 signature opcodes. It allows six key types: P-521, SHRINCS, SHRINCS + P-521, and each of those with secp256k1 added. It does not allow secp256k1 alone; that row is shown because Hashcover proposes it.</li>
+    <li>A SHRINCS backup leaf is optional in Waystone. With the box ticked, the two P-521 rows assume the address also holds one, so their spend reveals one tree level (32 bytes). Rows that already contain SHRINCS assume an address with that single leaf.</li>
+    <li>Each public key is counted with a 1-byte prefix that names its type, as the Waystone post describes, and a control block is 1 byte plus 32 per tree level.</li>
+    <li>A combined key type is counted as one key element and one signature element, each made of the parts joined together, and every part must verify. The post says "concatenation" without giving the exact layout, so this is our reading. Multisig then works the same way for every key type.</li>
+    <li>Adding secp256k1 to a key type costs 96 or 97 witness bytes per single-signature input, about 24 vB: a 32-byte key and a 64-byte signature.</li>
+    <li>The 0xC2 draft raises the largest allowed witness element to 6,000 bytes, and elements above that are flagged. Waystone says limits will change for some opcodes but gives no number.</li>
   </ul>
-  <p>Sources: <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">Design for a Bitcoin cryptography upgrade</a> (7 December 2026, revised 8 December), <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP-360</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md">SHRINCS draft</a> (submitted as <a href="https://github.com/bitcoin/bips/pull/2407">bitcoin/bips #2407</a> on 10 December), <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki">leaf version 0xC2 draft</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki">BIP-342</a>. This is a planning aid, not financial advice.</p>
+  <p>Sources: <a href="https://delvingbitcoin.org/t/waystone-bitcoin-cryptography-upgrade-proposal/3789">Waystone: Bitcoin cryptography upgrade proposal</a> (17 December 2026), the <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">earlier design</a> it replaces, <a href="https://hashcover.org/">Hashcover</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP-360</a>, <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md">SHRINCS draft</a> (submitted as <a href="https://github.com/bitcoin/bips/pull/2407">bitcoin/bips #2407</a> on 10 December), <a href="https://github.com/SHRINCS/shrincs-bip/blob/main/leaf-version-0xC2.mediawiki">leaf version 0xC2 draft</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki">BIP-342</a>. This is a planning aid, not financial advice.</p>
   <p>Open source under the MIT licence: <a href="https://github.com/leoxbt/pq-multisig-calculator">github.com/leoxbt/pq-multisig-calculator</a>. Found a wrong number? <a href="https://github.com/leoxbt/pq-multisig-calculator/issues/new">Report it</a>.</p>
   <p id="stamp"></p>
 </section>
@@ -213,8 +215,8 @@ td.size{min-width:190px}
 
 <script>
 // Size model. Pure functions, no DOM. Weight = 4 x base bytes + witness bytes; vB = weight / 4.
-const VERSION = '0.5';
-const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, p521Sig: 132, p521Key: 67, shrKey: 48, shrCompact: 548, shrFallback: 5777,
+const VERSION = '0.6';
+const DRAFT = { ecdsa: 72, schnorr: 64, flag: 1, p521Sig: 131, p521Key: 66, shrKey: 48, shrCompact: 548, shrFallback: 5777,
   slhSig: 7856, slhKey: 32, mldsaSig: 2420, mldsaKey: 1312 };
 const TX_OVERHEAD = 10, IN_BASE = 41, OUT_BASE = 43, SEGWIT_FLAG = 2;
 const ELEMENT_LIMIT = 6000, STD_WEIGHT = 400000, BLOCK_WEIGHT = 4000000;
@@ -292,7 +294,7 @@ function finish(p, id, label, group, w, note, outSize) {
   const vsize = Math.ceil(weight / 4);
   const fee = vsize * p.rate;
   const flags = [];
-  if (w.maxElement > ELEMENT_LIMIT) flags.push('A ' + w.maxElement.toLocaleString('en-US') + '-byte element is over the draft limit of 6,000 bytes');
+  if (w.maxElement > ELEMENT_LIMIT) flags.push('A ' + w.maxElement.toLocaleString('en-US') + '-byte element is over the 6,000-byte limit of the 0xC2 draft');
   if (weight > STD_WEIGHT) flags.push('Over the 100,000 vB size that nodes relay today');
   const lines = w.lines.concat([
     'Witness per input: ' + [w.signatures, w.script, w.control, w.other].filter(x => x > 0).join(' + ') + ' = ' + witness,
@@ -305,34 +307,47 @@ function finish(p, id, label, group, w, note, outSize) {
     perBlock: Math.floor(BLOCK_WEIGHT / weight), flags, lines };
 }
 
+// Waystone key types. A key is one prefix byte followed by its parts joined together;
+// its signature is the parts' signatures joined. Every part must verify.
+function join(s, parts) {
+  return { key: s.flag + parts.reduce((t, x) => t + x.key, 0), sig: parts.reduce((t, x) => t + x.sig, 0) };
+}
+function waystoneKeys(s) {
+  const P = { key: s.p521Key, sig: s.p521Sig }, K = { key: 32, sig: s.schnorr }, S = { key: s.shrKey, sig: s.shrCompact };
+  return { k1: join(s, [K]), p521: join(s, [P]), p521k1: join(s, [P, K]), shr: join(s, [S]),
+    shrFb: join(s, [{ key: s.shrKey, sig: s.shrFallback }]), shrk1: join(s, [S, K]), hybrid: join(s, [S, P]), triple: join(s, [S, P, K]) };
+}
+const NOTE = {
+  p2mr: 'Today\'s curve alone in a script tree, as Hashcover proposes. Waystone does not allow it.',
+  p521Backup: 'Everyday leaf, in an address that also holds a SHRINCS backup leaf.',
+  p521Alone: 'Everyday leaf alone. The address has no hash-based backup.',
+  p521k1: 'One key and one signature that join both curves. Both parts must verify.',
+  shrk1: 'One key and one signature that join SHRINCS and today\'s curve.',
+  hybrid: 'One key and one signature that join SHRINCS and P-521.',
+  triple: 'One key and one signature that join all three schemes.'
+};
+
 function computeSingle(p) {
-  const s = p.s, q = Object.assign({}, p, { m: 1, n: 1 });
-  const one = k => [k];
-  const schnorrMr = [{ key: s.flag + 32, sig: s.schnorr }];
-  const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
-  const shrFb = [{ key: s.flag + s.shrKey, sig: s.shrFallback }];
-  const p521 = [{ key: s.flag + s.p521Key, sig: s.p521Sig }];
-  const k1 = { key: s.flag + 32, sig: s.schnorr };
-  const hybrid = [p521[0], shr[0]];
-  const p521k1 = [p521[0], k1];
-  const triple = [p521[0], k1, shr[0]];
-  const tree = keys => witnessTree(q, one(keys), 1, 0, null, 0);
-  // A P-521 script always sits beside a SHRINCS backup script, so its tree is at least one level deep.
-  const q1 = Object.assign({}, q, { depth: Math.max(q.depth, 1) });
+  const s = p.s, q = Object.assign({}, p, { m: 1, n: 1 }), k = waystoneKeys(s);
+  const backup = p.backup !== false;
+  const tree = (key, pp) => witnessTree(pp || q, [[key]], 1, 0, null, 0);
+  // An elliptic-curve leaf that sits beside a SHRINCS backup leaf is one tree level deep.
+  const qe = backup ? Object.assign({}, q, { depth: Math.max(q.depth, 1) }) : q;
   const rows = [
     finish(q, 'p2wpkh', 'P2WPKH (bc1q)', 'today', witnessP2wpkh(q), 'ECDSA, one key. The common single-signature address today.', 31),
     finish(q, 'p2trkey', 'Taproot key path (bc1p)', 'today', witnessP2trKey(q), 'Schnorr, one key. The address shows the key on-chain.'),
-    finish(q, 'p2mr', 'P2MR, Schnorr key', 'earlier', tree(schnorrMr), 'BIP-360 as drafted. The current design allows today\'s curve only together with P-521.'),
-    finish(q, 'p521', 'New output, P-521 key', 'design', witnessTree(q1, one(p521), 1, 0, null, 0), 'Day-to-day path. The address must also hold a SHRINCS backup script.'),
-    finish(q, 'p521k1', 'New output, P-521 + secp256k1', 'design', witnessTree(q1, one(p521k1), 1, 0, null, 0), 'Both elliptic-curve signatures must verify. Added to the design on 8 December. Script layout is our estimate.'),
-    finish(q, 'shr', 'New output, SHRINCS compact', 'design', tree(shr), 'Compact stateful signature.'),
-    finish(q, 'shrfb', 'New output, SHRINCS fallback', 'design', tree(shrFb), 'The signer lost state, for example after a seed restore.'),
-    finish(q, 'hybrid', 'New output, hybrid SHRINCS + P-521', 'design', tree(hybrid), 'Both signatures must verify. Script layout is our estimate.'),
-    finish(q, 'triple', 'New output, SHRINCS + P-521 + secp256k1', 'design', tree(triple), 'All three signatures must verify. Added to the design on 8 December. Script layout is our estimate.'),
+    finish(q, 'p2mr', 'P2MR, secp256k1 key', 'earlier', tree(k.k1), NOTE.p2mr),
+    finish(q, 'p521', 'Waystone, P-521', 'design', tree(k.p521, qe), backup ? NOTE.p521Backup : NOTE.p521Alone),
+    finish(q, 'p521k1', 'Waystone, P-521 + secp256k1', 'design', tree(k.p521k1, qe), NOTE.p521k1),
+    finish(q, 'shr', 'Waystone, SHRINCS compact', 'design', tree(k.shr), 'Compact stateful signature.'),
+    finish(q, 'shrfb', 'Waystone, SHRINCS fallback', 'design', tree(k.shrFb), 'The signer lost state, for example after a seed restore.'),
+    finish(q, 'shrk1', 'Waystone, SHRINCS + secp256k1', 'design', tree(k.shrk1), NOTE.shrk1),
+    finish(q, 'hybrid', 'Waystone, SHRINCS + P-521', 'design', tree(k.hybrid), NOTE.hybrid),
+    finish(q, 'triple', 'Waystone, SHRINCS + P-521 + secp256k1', 'design', tree(k.triple), NOTE.triple),
   ];
   if (p.others) {
-    rows.push(finish(q, 'slh', 'New output, SLH-DSA-128s', 'other', tree([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 'NIST standard hash-based scheme, for comparison.'));
-    rows.push(finish(q, 'mldsa', 'New output, ML-DSA-44', 'other', tree([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 'NIST standard lattice scheme, for comparison.'));
+    rows.push(finish(q, 'slh', 'P2MR, SLH-DSA-128s', 'other', tree({ key: s.flag + s.slhKey, sig: s.slhSig }), 'NIST standard hash-based scheme, for comparison.'));
+    rows.push(finish(q, 'mldsa', 'P2MR, ML-DSA-44', 'other', tree({ key: s.flag + s.mldsaKey, sig: s.mldsaSig }), 'NIST standard lattice scheme, for comparison.'));
   }
   const baseVsize = rows[0].vsize;
   rows.forEach(r => { r.multiple = r.vsize / baseVsize; });
@@ -341,33 +356,27 @@ function computeSingle(p) {
 
 function computeAll(p) {
   if (p.mode === 'single') return computeSingle(p);
-  const s = p.s, f = Math.min(p.fallback, p.m);
-  const rep = k => Array.from({ length: p.n }, () => k);
-  const schnorrTr = [{ key: 32, sig: s.schnorr }];
-  const schnorrMr = [{ key: s.flag + 32, sig: s.schnorr }];
-  const shr = [{ key: s.flag + s.shrKey, sig: s.shrCompact }];
-  const p521 = [{ key: s.flag + s.p521Key, sig: s.p521Sig }];
-  const k1 = { key: s.flag + 32, sig: s.schnorr };
-  const hybrid = [p521[0], shr[0]];
-  const p521k1 = [p521[0], k1];
-  const triple = [p521[0], k1, shr[0]];
-  const fb = (i, j, k) => (k.key === s.flag + s.shrKey && i < f) ? s.shrFallback : k.sig;
-  // A P-521 script always sits beside a SHRINCS backup script, so its tree is at least one level deep.
-  const p1 = Object.assign({}, p, { depth: Math.max(p.depth, 1) });
+  const s = p.s, f = Math.min(p.fallback, p.m), k = waystoneKeys(s);
+  const backup = p.backup !== false;
+  const rep = key => Array.from({ length: p.n }, () => [key]);
+  const schnorrTr = { key: 32, sig: s.schnorr };
+  const fb = i => i < f ? s.shrFallback : s.shrCompact;
+  const pe = backup ? Object.assign({}, p, { depth: Math.max(p.depth, 1) }) : p;
   const rows = [
     finish(p, 'p2wsh', 'P2WSH multisig', 'today', witnessP2wsh(p), 'ECDSA with OP_CHECKMULTISIG. The common multisig today.'),
     finish(p, 'p2tr', 'Taproot script path', 'today', witnessTree(p, rep(schnorrTr), 33, 0), 'Schnorr with OP_CHECKSIGADD. The address shows a key on-chain.'),
-    finish(p, 'p2mr', 'P2MR, Schnorr keys', 'earlier', witnessTree(p, rep(schnorrMr), 1, 0), 'BIP-360 as drafted. The current design allows today\'s curve only together with P-521.'),
-    finish(p, 'p521', 'New output, P-521 keys', 'design', witnessTree(p1, rep(p521), 1, 0), 'Day-to-day path. The address must also hold a SHRINCS backup script.'),
-    finish(p, 'p521k1', 'New output, P-521 + secp256k1', 'design', witnessTree(p1, rep(p521k1), 1, 2), 'Each signer gives both elliptic-curve signatures. Added to the design on 8 December. Script layout is our estimate.'),
-    finish(p, 'shr', 'New output, SHRINCS compact', 'design', witnessTree(p, rep(shr), 1, 0), 'Every signer uses the compact stateful path.'),
-    finish(p, 'shrfb', 'New output, SHRINCS with ' + f + ' on fallback', 'design', witnessTree(p, rep(shr), 1, 0, fb), f + ' of the ' + p.m + ' signers lost state, for example after a seed restore.'),
-    finish(p, 'hybrid', 'New output, hybrid SHRINCS + P-521', 'design', witnessTree(p, rep(hybrid), 1, 2), 'Each signer gives both signatures. Script layout is our estimate.'),
-    finish(p, 'triple', 'New output, SHRINCS + P-521 + secp256k1', 'design', witnessTree(p, rep(triple), 1, 3), 'Each signer gives all three signatures. Added to the design on 8 December. Script layout is our estimate.'),
+    finish(p, 'p2mr', 'P2MR, secp256k1 keys', 'earlier', witnessTree(p, rep(k.k1), 1, 0), NOTE.p2mr),
+    finish(p, 'p521', 'Waystone, P-521', 'design', witnessTree(pe, rep(k.p521), 1, 0), backup ? NOTE.p521Backup : NOTE.p521Alone),
+    finish(p, 'p521k1', 'Waystone, P-521 + secp256k1', 'design', witnessTree(pe, rep(k.p521k1), 1, 0), NOTE.p521k1),
+    finish(p, 'shr', 'Waystone, SHRINCS compact', 'design', witnessTree(p, rep(k.shr), 1, 0), 'Every signer uses the compact stateful path.'),
+    finish(p, 'shrfb', 'Waystone, SHRINCS with ' + f + ' on fallback', 'design', witnessTree(p, rep(k.shr), 1, 0, fb), f + ' of the ' + p.m + ' signers lost state, for example after a seed restore.'),
+    finish(p, 'shrk1', 'Waystone, SHRINCS + secp256k1', 'design', witnessTree(p, rep(k.shrk1), 1, 0), NOTE.shrk1),
+    finish(p, 'hybrid', 'Waystone, SHRINCS + P-521', 'design', witnessTree(p, rep(k.hybrid), 1, 0), NOTE.hybrid),
+    finish(p, 'triple', 'Waystone, SHRINCS + P-521 + secp256k1', 'design', witnessTree(p, rep(k.triple), 1, 0), NOTE.triple),
   ];
   if (p.others) {
-    rows.push(finish(p, 'slh', 'New output, SLH-DSA-128s', 'other', witnessTree(p, rep([{ key: s.flag + s.slhKey, sig: s.slhSig }]), 1, 0), 'NIST standard hash-based scheme, for comparison.'));
-    rows.push(finish(p, 'mldsa', 'New output, ML-DSA-44', 'other', witnessTree(p, rep([{ key: s.flag + s.mldsaKey, sig: s.mldsaSig }]), 1, 0), 'NIST standard lattice scheme, for comparison.'));
+    rows.push(finish(p, 'slh', 'P2MR, SLH-DSA-128s', 'other', witnessTree(p, rep({ key: s.flag + s.slhKey, sig: s.slhSig }), 1, 0), 'NIST standard hash-based scheme, for comparison.'));
+    rows.push(finish(p, 'mldsa', 'P2MR, ML-DSA-44', 'other', witnessTree(p, rep({ key: s.flag + s.mldsaKey, sig: s.mldsaSig }), 1, 0), 'NIST standard lattice scheme, for comparison.'));
   }
   const baseVsize = rows[0].vsize;
   rows.forEach(r => { r.multiple = r.vsize / baseVsize; });
@@ -400,7 +409,7 @@ if (typeof module !== 'undefined') module.exports = { computeAll, DRAFT };
       inputs: Math.round(clamp($('inputs').value, 1, 200, 1)), outputs: Math.round(clamp($('outputs').value, 1, 200, 2)),
       rate: clamp($('rate').value, 0.1, 100000, 10), price: clamp($('price').value, 0, 1e9, 50000),
       fallback: Math.round(clamp($('fallback').value, 0, m, 1)), depth: Math.round(clamp($('depth').value, 0, 128, 0)),
-      others: $('others').checked, s: s };
+      others: $('others').checked, backup: $('backup').checked, s: s };
   }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -419,7 +428,7 @@ if (typeof module !== 'undefined') module.exports = { computeAll, DRAFT };
       radio.addEventListener('change', function () { selected = r.id; render(); });
       var txt = el('span');
       var name = el('span', 'name', r.label);
-      var tagText = { today: 'Works today', design: 'Design sketch', earlier: 'Earlier draft', other: 'Comparison' }[r.group];
+      var tagText = { today: 'Works today', design: 'Waystone', earlier: 'Hashcover', other: 'Comparison' }[r.group];
       var tag = el('span', 'tag' + (r.group === 'design' ? ' design' : ''), tagText);
       name.appendChild(tag);
       txt.appendChild(name); txt.appendChild(el('div', 'note', r.note));
@@ -448,7 +457,7 @@ if (typeof module !== 'undefined') module.exports = { computeAll, DRAFT };
         ' vB for P2WSH today. With ' + p.fallback + ' signer' + (p.fallback === 1 ? '' : 's') + ' on the fallback path it takes ' + fmt(fb.vsize) + ' vB, ' + fb.multiple.toFixed(1) + '× today.';
 
     var ec = rows.filter(function (x) { return x.id === 'p521'; })[0];
-    $('headline-text').textContent += ' Day-to-day spending with P-521 keys takes ' + fmt(ec.vsize) + ' vB, ' + ec.multiple.toFixed(2) + '× today.';
+    $('headline-text').textContent += ' Everyday spending from a Waystone P-521 leaf takes ' + fmt(ec.vsize) + ' vB, ' + ec.multiple.toFixed(2) + '× today.';
 
     var r = rows.filter(function (x) { return x.id === selected; })[0];
     $('bd-title').textContent = 'Where the bytes go: ' + r.label;
@@ -477,7 +486,7 @@ if (typeof module !== 'undefined') module.exports = { computeAll, DRAFT };
   $('controls').addEventListener('input', render);
   $('controls').addEventListener('submit', function (e) { e.preventDefault(); });
   $('reset').addEventListener('click', function () { setSizes(DRAFT); render(); });
-  $('stamp').textContent = 'Version ' + VERSION + ', 11 December 2026. This page runs entirely in your browser. It makes no network requests, asks for no addresses or keys, and stores nothing.';
+  $('stamp').textContent = 'Version ' + VERSION + ', 18 December 2026. This page runs entirely in your browser. It makes no network requests, asks for no addresses or keys, and stores nothing.';
   applyHash();
 })();
 </script>

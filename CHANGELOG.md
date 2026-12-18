@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6 — 2026-12-18
+
+- Rebuilt the draft rows around Waystone, the developers' revised proposal
+  of 17 December 2026.
+- P-521 now uses the sizes given in the post: a 66-byte key and a 131-byte
+  signature (was an assumed 67 and 132).
+- Combined key types are counted as one key and one signature, each the
+  parts joined together, as the post describes. Earlier versions estimated a
+  separate key and opcode per scheme.
+- New row: SHRINCS + secp256k1, which Waystone allows.
+- New option: whether a P-521 address also holds a SHRINCS backup leaf.
+  Waystone makes the backup optional; the box is ticked by default.
+- The secp256k1-only script-tree row is kept and labelled Hashcover, which
+  proposes it. Waystone does not allow it.
+- 2-of-3, one input, two outputs: P-521 265 vB (was 267), P-521 + secp256k1
+  323 (was 328), SHRINCS + secp256k1 511 (new), SHRINCS + P-521 570 (was
+  575), all three 626 (was 634). SHRINCS-only rows are unchanged at 453 and
+  1,761 vB.
+- Single signature: 197, 221, 314, 339 and 363 vB; SHRINCS-only rows are
+  unchanged at 289 and 1,597 vB.
+- The largest compact SHRINCS signature is now 4,615 bytes (was 4,619).
+
 ## 0.5 — 2026-12-11
 
 - Two new rows, following the 8 December revision of the developers' design

@@ -31,43 +31,57 @@ expect('SHRINCS fallback single vB', gs('shrfb').vsize, 1597);   // (548 + 2 + 5
 // Multisig results must be unchanged by the single-signature work
 expect('Multisig unchanged: SHRINCS compact', computeAll(p).find(r => r.id === 'shr').vsize, 453);
 
-// 7 December design: P-521 rows and SHRINCS + P-521 hybrid
+// Waystone (17 December): P-521 is a 66-byte key and 131-byte signature; every key has one prefix byte;
+// a combined key type is one key element and one signature element, each the parts joined.
 const multi = computeAll(p);
 const gm = id => multi.find(r => r.id === id);
-// 2-of-3 P-521, depth forced to 1: 1 + 2*(1+132) + 1 + (1 + (3*(1+68+1) + 2)) + (1 + 1 + 32) = 515
-expect('P-521 2-of-3 witness', gm('p521').witness, 515);
-expect('P-521 2-of-3 vB', gm('p521').vsize, 267);                 // (548 + 2 + 515) / 4 = 266.25
-// hybrid 2-of-3: 1 + 2*(133 + 551) + 2 + (3 + (3*((1+68+1) + (1+49+1) + 2) + 2)) + 2 = 1747
-expect('Hybrid SHRINCS + P-521 2-of-3 witness', gm('hybrid').witness, 1747);
-expect('Hybrid SHRINCS + P-521 2-of-3 vB', gm('hybrid').vsize, 575);
-// single P-521: 1 + 133 + (1 + 70) + 34 = 239
-expect('P-521 single witness', gs('p521').witness, 239);
-expect('P-521 single vB', gs('p521').vsize, 198);                  // (548 + 2 + 239) / 4 = 197.25
-// single hybrid: 1 + 133 + 551 + (1 + 70 + 51) + 2 = 809
-expect('Hybrid single witness', gs('hybrid').witness, 809);
-expect('Hybrid single vB', gs('hybrid').vsize, 340);               // (548 + 2 + 809) / 4 = 339.75
-// SHRINCS rows unchanged by the redesign
+// single P-521 beside a backup leaf (depth 1): 1 + (1 + 131) + (1 + (1 + 67 + 1)) + (1 + 1 + 32) = 237
+expect('P-521 single witness', gs('p521').witness, 237);
+expect('P-521 single vB', gs('p521').vsize, 197);                     // (548 + 2 + 237) / 4 = 196.75
+// 2-of-3 P-521, depth 1: (1 + 1) + 2*132 + (1 + (3*69 + 2)) + 34 = 510
+expect('P-521 2-of-3 witness', gm('p521').witness, 510);
+expect('P-521 2-of-3 vB', gm('p521').vsize, 265);                     // (548 + 2 + 510) / 4 = 265
+// single P-521 + secp256k1, key 1 + 66 + 32 = 99, signature 131 + 64 = 195, depth 1: 1 + 196 + (1 + (2 + 99 + 1)) + 34 = 334
+expect('P-521 + secp256k1 single witness', gs('p521k1').witness, 334);
+expect('P-521 + secp256k1 single vB', gs('p521k1').vsize, 221);       // 884 / 4
+// 2-of-3: 2 + 2*196 + (3 + (3*102 + 2)) + 34 = 739
+expect('P-521 + secp256k1 2-of-3 witness', gm('p521k1').witness, 739);
+expect('P-521 + secp256k1 2-of-3 vB', gm('p521k1').vsize, 323);       // 1289 / 4 = 322.25
+// single SHRINCS + secp256k1, key 1 + 48 + 32 = 81, signature 548 + 64 = 612: 1 + 615 + (1 + (2 + 81 + 1)) + 2 = 703
+expect('SHRINCS + secp256k1 single witness', gs('shrk1').witness, 703);
+expect('SHRINCS + secp256k1 single vB', gs('shrk1').vsize, 314);      // 1253 / 4 = 313.25
+// 2-of-3: 2 + 2*615 + (3 + (3*84 + 2)) + 2 = 1491
+expect('SHRINCS + secp256k1 2-of-3 witness', gm('shrk1').witness, 1491);
+expect('SHRINCS + secp256k1 2-of-3 vB', gm('shrk1').vsize, 511);      // 2041 / 4 = 510.25
+// single SHRINCS + P-521, key 1 + 48 + 66 = 115, signature 548 + 131 = 679: 1 + 682 + (1 + (2 + 115 + 1)) + 2 = 804
+expect('SHRINCS + P-521 single witness', gs('hybrid').witness, 804);
+expect('SHRINCS + P-521 single vB', gs('hybrid').vsize, 339);         // 1354 / 4 = 338.5
+// 2-of-3: 2 + 2*682 + (3 + (3*118 + 2)) + 2 = 1727
+expect('SHRINCS + P-521 2-of-3 witness', gm('hybrid').witness, 1727);
+expect('SHRINCS + P-521 2-of-3 vB', gm('hybrid').vsize, 570);         // 2277 / 4 = 569.25
+// single triple, key 1 + 48 + 66 + 32 = 147, signature 743: 1 + 746 + (1 + (2 + 147 + 1)) + 2 = 900
+expect('Triple single witness', gs('triple').witness, 900);
+expect('Triple single vB', gs('triple').vsize, 363);                  // 1450 / 4 = 362.5
+// 2-of-3: 2 + 2*746 + (3 + (3*150 + 2)) + 2 = 1951
+expect('Triple 2-of-3 witness', gm('triple').witness, 1951);
+expect('Triple 2-of-3 vB', gm('triple').vsize, 626);                  // 2501 / 4 = 625.25
+// Joined into one key, secp256k1 adds 32 + 64 = 96 bytes, plus one push byte where the key passes 75 bytes
+expect('secp256k1 adds 96 bytes to SHRINCS + P-521', gs('triple').witness - gs('hybrid').witness, 96);
+expect('secp256k1 adds 97 bytes to P-521', gs('p521k1').witness - gs('p521').witness, 97);
+// Without the backup leaf an elliptic-curve spend reveals no tree level: 32 bytes less
+const noBackupS = computeAll({ ...ps, backup: false }), noBackupM = computeAll({ ...p, backup: false });
+expect('P-521 single, no backup leaf', noBackupS.find(r => r.id === 'p521').vsize, 189);   // (550 + 205) / 4 = 188.75
+expect('P-521 2-of-3, no backup leaf', noBackupM.find(r => r.id === 'p521').vsize, 257);   // (550 + 478) / 4
+expect('Backup leaf costs 32 witness bytes', gs('p521').witness - noBackupS.find(r => r.id === 'p521').witness, 32);
+expect('Backup box leaves SHRINCS rows alone', noBackupM.find(r => r.id === 'shr').vsize, 453);
+// Rows that do not depend on the new encodings are unchanged
 expect('SHRINCS compact 2-of-3 still 453', gm('shr').vsize, 453);
 expect('SHRINCS 1 fallback still 1761', gm('shrfb').vsize, 1761);
-
-// 8 December revision: secp256k1 allowed inside hybrids only
-// single P-521 + secp256k1, depth forced to 1: 1 + (133 + 65) + (1 + 70 + 35) + (1 + 1 + 32) = 339
-expect('P-521 + secp256k1 single witness', gs('p521k1').witness, 339);
-expect('P-521 + secp256k1 single vB', gs('p521k1').vsize, 223);             // (548 + 2 + 339) / 4 = 222.25
-// single triple: 1 + (133 + 65 + 551) + (1 + 70 + 35 + 51) + 2 = 909
-expect('Triple hybrid single witness', gs('triple').witness, 909);
-expect('Triple hybrid single vB', gs('triple').vsize, 365);                 // (548 + 2 + 909) / 4 = 364.75
-// 2-of-3 P-521 + secp256k1, depth 1: 1 + 2 + 2*(133 + 65) + (3 + (3*(70 + 35 + 2) + 2)) + 34 = 759
-expect('P-521 + secp256k1 2-of-3 witness', gm('p521k1').witness, 759);
-expect('P-521 + secp256k1 2-of-3 vB', gm('p521k1').vsize, 328);             // (548 + 2 + 759) / 4 = 327.25
-// 2-of-3 triple: 1 + 3 + 2*(133 + 65 + 551) + (3 + (3*(70 + 35 + 51 + 3) + 2)) + 2 = 1986
-expect('Triple hybrid 2-of-3 witness', gm('triple').witness, 1986);
-expect('Triple hybrid 2-of-3 vB', gm('triple').vsize, 634);                 // (548 + 2 + 1986) / 4 = 634
-// The secp256k1 part costs the same whether it joins P-521 alone or the SHRINCS + P-521 hybrid
-expect('secp256k1 adds 100 witness bytes, single', gs('triple').witness - gs('hybrid').witness, 100);
-expect('secp256k1 adds 100 witness bytes, single ECC leaf', gs('p521k1').witness - gs('p521').witness, 100);
-// Earlier rows unchanged by this release
-expect('P-521 2-of-3 still 267', gm('p521').vsize, 267);
-expect('Hybrid 2-of-3 still 575', gm('hybrid').vsize, 575);
-expect('Row order, multisig', multi.map(r => r.id).join(','), 'p2wsh,p2tr,p2mr,p521,p521k1,shr,shrfb,hybrid,triple,slh,mldsa');
-expect('Row order, single', single.map(r => r.id).join(','), 'p2wpkh,p2trkey,p2mr,p521,p521k1,shr,shrfb,hybrid,triple,slh,mldsa');
+expect('SHRINCS compact single still 289', gs('shr').vsize, 289);
+expect('SHRINCS fallback single still 1597', gs('shrfb').vsize, 1597);
+expect('P2MR secp256k1 single still 164', gs('p2mr').vsize, 164);
+expect('P2MR secp256k1 2-of-3 still 198', gm('p2mr').vsize, 198);
+// Compact signature at its largest, 4,615 bytes, single: (550 + 58 + 4615) / 4 = 1305.75
+expect('SHRINCS compact at 4,615 bytes', computeAll({ ...ps, s: { ...DRAFT, shrCompact: 4615 } }).find(r => r.id === 'shr').vsize, 1306);
+expect('Row order, multisig', multi.map(r => r.id).join(','), 'p2wsh,p2tr,p2mr,p521,p521k1,shr,shrfb,shrk1,hybrid,triple,slh,mldsa');
+expect('Row order, single', single.map(r => r.id).join(','), 'p2wpkh,p2trkey,p2mr,p521,p521k1,shr,shrfb,shrk1,hybrid,triple,slh,mldsa');
